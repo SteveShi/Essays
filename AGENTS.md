@@ -55,7 +55,7 @@ This playbook provides definitive guidelines and technical constraints for AI ag
 - **Shortcuts & Capture (`Services/HotkeyManager.swift` & `Views/QuickInputPanel.swift`)**: macOS global shortcut trigger for floating instant memo capture panel.
 - **Update Engine (`Services/UpdaterService.swift`)**: Sparkle 2.x integration (macOS). Feed URL and Ed25519 public key configured in `project.yml`.
 - **UI Layer (`Views/`)**: Three-pane `NavigationSplitView` (`SidebarView` → `MemoListView` → `MemoDetailView`) plus `ContentView`, `ComposeMemoView`, `AttachmentsGridView`, `SyncQueueView`, `LoginView`, `Settings/SettingsView`. Cross-platform code gated via `#if os(macOS)`.
-- **Theme (`Theme/LiquidGlassTheme.swift`)**: Unified design system tokens and materials.
+- **Theme (`Theme/LiquidGlassTheme.swift`) & Design System (`DESIGN.md`)**: Unified design system tokens and materials covering both the SwiftUI app and `Website/`. Before modifying UI, themes, or website styles, read `./DESIGN.md` and run `npx @google/design.md lint DESIGN.md` after updating tokens.
 
 ---
 
