@@ -38,6 +38,8 @@ struct ComposeMemoView: View {
     @State private var isUploading = false
     @State private var attachmentNames: [String] = []
     @State private var suggestedTags: [String] = []
+    @State private var aiSuggestedTags: [String] = []
+    @State private var isLoadingAISuggestedTags = false
     @State private var showFilePicker = false
     
     private var locationManager = LocationManager.shared
@@ -50,7 +52,7 @@ struct ComposeMemoView: View {
     var body: some View {
         Group {
             #if os(iOS)
-            NavigationView {
+            NavigationStack {
                 VStack(spacing: 0) {
                     contentView
 
@@ -183,32 +185,17 @@ struct ComposeMemoView: View {
             Button {
                 saveMemo()
             } label: {
-                Group {
-                    if isSaving {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Text(String(localized: "Save", comment: "Save button text"))
-                            .font(.system(size: 13, weight: .semibold))
-                    }
+                if isSaving {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    Text(String(localized: "Save", comment: "Save button text"))
                 }
-                .frame(width: 56, height: 28)
-                .foregroundColor(.white)
-                .background(
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(
-                            Capsule()
-                                .fill(Color.accentColor.opacity(0.6))
-                        )
-                        .overlay(
-                            Capsule()
-                                .stroke(Color.white.opacity(0.2), lineWidth: 0.5)
-                        )
-                )
-                .clipShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.regular)
+            .keyboardShortcut(.return, modifiers: .command)
             .disabled(content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
         }
         .padding(16)
@@ -241,16 +228,34 @@ struct ComposeMemoView: View {
                     }
                 )
             
-            if !isCommentEditor && !suggestedTags.isEmpty {
+            if !isCommentEditor && (!aiSuggestedTags.isEmpty || !suggestedTags.isEmpty) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
+                        ForEach(aiSuggestedTags, id: \.self) { tag in
+                            Button {
+                                insertAISuggestedTag(tag)
+                            } label: {
+                                Label("#\(tag)", systemImage: "sparkles")
+                                    .font(LiquidGlassTheme.typography.caption)
+                                    .foregroundStyle(LiquidGlassTheme.colors.accent)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        Capsule()
+                                            .fill(LiquidGlassTheme.colors.tagBackground)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(String(localized: "Add AI suggested tag \(tag)", comment: "Accessibility label for AI suggested tag"))
+                        }
+
                         ForEach(suggestedTags, id: \.self) { tag in
                             Button {
                                 insertTag(tag)
                             } label: {
                                 Text("#\(tag)")
                                     .font(LiquidGlassTheme.typography.caption)
-                                    .foregroundColor(LiquidGlassTheme.colors.accent)
+                                    .foregroundStyle(LiquidGlassTheme.colors.accent)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(
@@ -327,18 +332,34 @@ struct ComposeMemoView: View {
             Spacer()
 
             HStack(spacing: 12) {
+                if !isCommentEditor && appState.supportsAITagSuggestions {
+                    Button {
+                        requestAITagSuggestions()
+                    } label: {
+                        if isLoadingAISuggestedTags {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "sparkles")
+                                .font(LiquidGlassTheme.typography.callout)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isLoadingAISuggestedTags)
+                    .help(String(localized: "Suggest Tags with Server AI", comment: "Tooltip for AI tag suggestion button"))
+                    .accessibilityLabel(String(localized: "Suggest Tags", comment: "Accessibility label for AI tag suggestion button"))
+                }
+
                 if !isCommentEditor {
                     Button {
                         insertTag("")
                     } label: {
                         Image(systemName: "number")
-                            .font(.system(size: 14, weight: .medium))
+                            .font(LiquidGlassTheme.typography.callout)
                     }
-                    .buttonStyle(.plain)
-                    #if os(iOS)
-                    .foregroundColor(.secondary)
-                    #else
-                    .foregroundColor(LiquidGlassTheme.colors.secondaryText)
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(String(localized: "Insert Tag", comment: "Accessibility label for insert tag button"))
+                    #if os(macOS)
                     .help(String(localized: "Insert Tag", comment: "Help tooltip for tag button"))
                     #endif
                 }
@@ -801,6 +822,43 @@ struct ComposeMemoView: View {
         #else
         showFilePicker = true
         #endif
+    }
+
+    private func requestAITagSuggestions() {
+        let draft = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !draft.isEmpty, !isLoadingAISuggestedTags else { return }
+        isLoadingAISuggestedTags = true
+        errorMessage = nil
+        let candidates = appState.tags.map(\.name)
+
+        Task {
+            do {
+                let tags = try await MemosAPIClient.shared.suggestTags(
+                    content: draft,
+                    candidateTags: candidates
+                )
+                await MainActor.run {
+                    let existing = Set(MemoUtility.extractTags(from: content))
+                    aiSuggestedTags = tags.filter { !existing.contains($0) }
+                    isLoadingAISuggestedTags = false
+                }
+            } catch {
+                await MainActor.run {
+                    errorMessage = error.localizedDescription
+                    isLoadingAISuggestedTags = false
+                }
+            }
+        }
+    }
+
+    private func insertAISuggestedTag(_ tag: String) {
+        let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if !content.isEmpty && !content.hasSuffix(" ") && !content.hasSuffix("\n") {
+            content += " "
+        }
+        content += "#\(trimmed) "
+        aiSuggestedTags.removeAll { $0 == tag }
     }
 
     private func uploadPhoto(data: Data) {

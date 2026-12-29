@@ -20,9 +20,9 @@ struct MemoIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         var memoContent = content
-        let userDefaults = UserDefaults.standard
-        let serverURL = userDefaults.string(forKey: "memos_server_url")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let accessToken = userDefaults.string(forKey: "memos_access_token")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let activeAccount = AccountManager.shared.activeAccount
+        let serverURL = activeAccount?.serverURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let accessToken = AccountManager.shared.activeAccessToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         
         guard !serverURL.isEmpty, !accessToken.isEmpty else {
             throw MemoIntentError.missingCredentials
@@ -31,7 +31,7 @@ struct MemoIntent: AppIntent {
         MemosAPIClient.shared.configure(
             serverURL: serverURL,
             accessToken: accessToken,
-            apiVersion: AccountManager.shared.activeAccount?.apiVersion ?? .v1
+            apiVersion: activeAccount?.apiVersion ?? .v1
         )
         
         if let tags = tags, !tags.isEmpty {

@@ -23,6 +23,8 @@ struct Account: Codable, Identifiable, Hashable, Sendable {
     var mode: AccountMode
     /// 每个账户独立的数据目录（数据库文件会存储在该目录下）
     var dataDirectoryPath: String? = nil
+    /// 本地账户自定义头像路径（位于应用托管的 Avatars 目录）
+    var avatarPath: String? = nil
 
     // MARK: - 远程模式字段
     var serverURL: String?
@@ -38,13 +40,15 @@ struct Account: Codable, Identifiable, Hashable, Sendable {
     /// 创建本地模式账户
     static func localAccount(
         displayName: String = String(localized: "Local Account", comment: "Default local account name"),
-        dataDirectoryPath: String? = nil
+        dataDirectoryPath: String? = nil,
+        avatarPath: String? = nil
     ) -> Account {
         Account(
             id: UUID(),
             displayName: displayName,
             mode: .local,
-            dataDirectoryPath: dataDirectoryPath
+            dataDirectoryPath: dataDirectoryPath,
+            avatarPath: avatarPath
         )
     }
 

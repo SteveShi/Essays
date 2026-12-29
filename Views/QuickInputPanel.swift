@@ -81,6 +81,8 @@ class QuickInputPanel: NSPanel {
 }
 
 struct QuickInputWindowView: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("theme") private var theme = "system"
     @AppStorage("editorFontSize") private var editorFontSize: Double = 14
     @State private var text: String = ""
@@ -169,9 +171,10 @@ struct QuickInputWindowView: View {
                         currentLocation = nil
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 10))
+                            .font(LiquidGlassTheme.typography.caption2)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(String(localized: "Remove Location", comment: "Accessibility label for remove location button"))
                 }
                 .font(.system(size: 11))
                 .foregroundColor(.secondary)
@@ -214,15 +217,16 @@ struct QuickInputWindowView: View {
                     } label: {
                         if locationManager.isFetching && locationManager.lastRequestID == myRequestID {
                             ProgressView()
-                                .scaleEffect(0.5)
-                                .frame(width: 14, height: 14)
+                                .controlSize(.small)
+                                .frame(width: 16, height: 16)
                         } else {
                             Image(systemName: "mappin.and.ellipse")
-                                .font(.system(size: 14))
+                                .font(LiquidGlassTheme.typography.body)
                         }
                     }
-                    .buttonStyle(.plain)
-                    .foregroundColor(currentLocation != nil ? .accentColor : .secondary)
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(currentLocation != nil ? LiquidGlassTheme.colors.accent : LiquidGlassTheme.colors.secondaryText)
+                    .accessibilityLabel(String(localized: "Attach Current Location", comment: "Accessibility label for attach location button"))
                     
                     Button(String(localized: "Save", comment: "Label for save button")) {
                         saveMemo()
@@ -230,18 +234,22 @@ struct QuickInputWindowView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(LiquidGlassTheme.colors.accent)
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
-                    .keyboardShortcut("s", modifiers: .command)
+                    .keyboardShortcut(.return, modifiers: .command)
                 }
             }
             .padding(.horizontal)
             .padding(.bottom)
         }
-        .background(
-            ZStack {
-                VisualEffectView(material: panelMaterial, blendingMode: .behindWindow)
-                panelOverlay
+        .background {
+            if reduceTransparency {
+                LiquidGlassTheme.colors.windowBackground
+            } else {
+                ZStack {
+                    VisualEffectView(material: panelMaterial, blendingMode: .behindWindow)
+                    panelOverlay
+                }
             }
-        )
+        }
         .preferredColorScheme(preferredColorScheme)
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {

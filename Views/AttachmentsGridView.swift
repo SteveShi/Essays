@@ -28,15 +28,24 @@ struct AttachmentsGridView: View {
     ]
     
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: columns, spacing: 16) {
-                ForEach(images, id: \.attachment.id) { item in
-                    GalleryItemView(memo: item.memo, attachment: item.attachment, quickLookURL: $quickLookURL)
+        Group {
+            if images.isEmpty {
+                ContentUnavailableView {
+                    Label(String(localized: "No Attachments Yet", comment: "Empty state title for attachments gallery"), systemImage: "photo.on.rectangle.angled")
+                } description: {
+                    Text(String(localized: "Images attached to your memos will appear here.", comment: "Empty state description for attachments gallery"))
+                }
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 16) {
+                        ForEach(images, id: \.attachment.id) { item in
+                            GalleryItemView(memo: item.memo, attachment: item.attachment, quickLookURL: $quickLookURL)
+                        }
+                    }
+                    .padding(20)
                 }
             }
-            .padding(20)
         }
-        .background(LiquidGlassTheme.colors.background)
         .quickLookPreview($quickLookURL)
         .navigationTitle(String(localized: "Attachments", comment: "Gallery view title"))
     }
@@ -48,6 +57,7 @@ struct GalleryItemView: View {
     @Binding var quickLookURL: URL?
     @Environment(AppState.self) var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
     
     var body: some View {
@@ -64,42 +74,64 @@ struct GalleryItemView: View {
                 }
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 
-                // Jump to memo button
                 Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        appState.selectedMemoForDetail = memo
-                        appState.isGalleryMode = false
-                    }
+                    jumpToMemo()
                 } label: {
                     Image(systemName: "arrow.up.right.circle.fill")
-                        .font(.system(size: 20))
-                        .foregroundStyle(.white, .black.opacity(0.3))
+                        .font(.title3)
+                        .foregroundStyle(.white, .black.opacity(0.45))
+                        .frame(minWidth: 32, minHeight: 32)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(8)
-                .opacity(isHovered ? 1 : 0)
+                .padding(6)
+                #if os(macOS)
+                .opacity(isHovered ? 1 : 0.72)
+                #endif
+                .accessibilityLabel(String(localized: "Open Source Memo", comment: "Accessibility label for jump to memo button"))
             }
             .onTapGesture {
-                Task {
-                    let attachmentURLs = attachment.resolvedURLs(serverURL: appState.serverURL)
-                    if let local = await ImageStorageHelper.shared.ensureLocalImage(for: attachmentURLs) {
-                        quickLookURL = local
-                    }
-                }
+                openQuickLook()
             }
         }
+        .contentCardSurface(isHovered: isHovered, cornerRadius: 12)
+        .contextMenu {
+            Button {
+                openQuickLook()
+            } label: {
+                Label(String(localized: "Quick Look", comment: "Context menu to preview attachment"), systemImage: "eye")
+            }
+            Button {
+                jumpToMemo()
+            } label: {
+                Label(String(localized: "Open Source Memo", comment: "Context menu to jump to memo"), systemImage: "doc.text")
+            }
+        }
+        #if os(macOS)
         .onHover { hovering in
-            withAnimation(.easeInOut(duration: 0.2)) {
+            withAnimation(LiquidGlassTheme.animation.adaptive(LiquidGlassTheme.animation.easeOut, reduceMotion: reduceMotion)) {
                 isHovered = hovering
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(LiquidGlassTheme.colors.secondaryBackground.opacity(0.1))
-                .glassEffect()
-        )
-        .scaleEffect(isHovered ? 1.02 : 1.0)
+        .scaleEffect(isHovered && !reduceMotion ? 1.015 : 1.0)
+        #endif
+    }
+
+    private func openQuickLook() {
+        Task {
+            let attachmentURLs = attachment.resolvedURLs(serverURL: appState.serverURL)
+            if let local = await ImageStorageHelper.shared.ensureLocalImage(for: attachmentURLs) {
+                quickLookURL = local
+            }
+        }
+    }
+
+    private func jumpToMemo() {
+        withAnimation(LiquidGlassTheme.animation.adaptive(LiquidGlassTheme.animation.spring, reduceMotion: reduceMotion)) {
+            appState.selectedMemoForDetail = memo
+            appState.isGalleryMode = false
+        }
     }
 }

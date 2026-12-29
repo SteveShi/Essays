@@ -3,7 +3,7 @@ import OSLog
 
 struct MemosAPIV1: MemosAPIProtocol {
     private static let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "com.steveshi.essays",
+        subsystem: Bundle.main.bundleIdentifier ?? "com.essays.app",
         category: "MemosAPIV1"
     )
 
@@ -190,15 +190,37 @@ struct MemosAPIV1: MemosAPIProtocol {
         let demo: Bool?
         let instanceUrl: String?
         let admin: User?
+        let aiFeatures: AIFeatures?
+
+        struct AIFeatures: Decodable {
+            let transcription: Bool?
+            let tagSuggestions: Bool?
+        }
     }
 
-    func checkServerStatus() async throws -> String {
+    struct SuggestTagsResponse: Decodable {
+        let tags: [String]?
+    }
+
+    func fetchInstanceProfile() async throws -> InstanceProfileDTO {
         guard let url = buildURL("/api/instance/profile") else {
             throw MemosAPIError.invalidURL
         }
         let request = buildRequest(url: url)
         let profile: InstanceProfile = try await performRequest(request)
-        return profile.version
+        let features = InstanceAIFeaturesDTO(
+            transcription: profile.aiFeatures?.transcription ?? false,
+            tagSuggestions: profile.aiFeatures?.tagSuggestions ?? false
+        )
+        return InstanceProfileDTO(
+            version: profile.version,
+            instanceURL: profile.instanceUrl,
+            aiFeatures: features
+        )
+    }
+
+    func checkServerStatus() async throws -> String {
+        try await fetchInstanceProfile().version
     }
     
     func signIn(username: String, password: String) async throws -> (user: User, accessToken: String?) {
@@ -288,36 +310,46 @@ struct MemosAPIV1: MemosAPIProtocol {
     private func fetchMemosByState(_ state: String) async throws -> [MemoData] {
         var allMemosData: [MemoData] = []
         var nextPageToken: String? = nil
-        
+        var seenPageTokens: Set<String> = []
+        let maxPages = 50
+        var pageCount = 0
+
         Self.logger.debug("Fetching memos with state: \(state, privacy: .public)")
-        
+
         repeat {
+            if let token = nextPageToken, !token.isEmpty {
+                if seenPageTokens.contains(token) { break }
+                seenPageTokens.insert(token)
+            }
+            guard pageCount < maxPages else { break }
+            pageCount += 1
+
             guard var urlComponents = URLComponents(string: "\(baseURL)/api/memos") else {
                 throw MemosAPIError.invalidURL
             }
-            
+
             var queryItems = [
                 URLQueryItem(name: "state", value: state),
                 URLQueryItem(name: "pageSize", value: "200"),
                 URLQueryItem(name: "filter", value: "parent == null")
             ]
-            
+
             if let token = nextPageToken, !token.isEmpty {
                 queryItems.append(URLQueryItem(name: "pageToken", value: token))
             }
-            
+
             urlComponents.queryItems = queryItems
-            
+
             guard let url = urlComponents.url else { throw MemosAPIError.invalidURL }
             let request = buildRequest(url: url)
-            
+
             let (data, response) = try await URLSession.memosAPI.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse,
                   (200...299).contains(httpResponse.statusCode) else {
                 throw MemosAPIError.invalidResponse
             }
             let decoder = MemosAPIDecoder.shared
-            
+
             if let memoResponse = try? decoder.decode(MemoResponse.self, from: data) {
                 let filtered = (memoResponse.memos ?? []).filter { ($0.state ?? "NORMAL").uppercased() == state }
                 allMemosData.append(contentsOf: filtered)
@@ -330,8 +362,8 @@ struct MemosAPIV1: MemosAPIProtocol {
                 throw MemosAPIError.decodingError(NSError(domain: "MemosAPIClient", code: 0, 
                                                         userInfo: [NSLocalizedDescriptionKey: "Failed to decode memo response"]))
             }
-        } while nextPageToken != nil && !nextPageToken!.isEmpty
-        
+        } while pageCount < maxPages && nextPageToken != nil && !nextPageToken!.isEmpty && !seenPageTokens.contains(nextPageToken!)
+
         return allMemosData
     }
 
@@ -341,21 +373,31 @@ struct MemosAPIV1: MemosAPIProtocol {
         
         var allAttachments: [Attachment] = []
         var nextPageToken: String? = nil
-        
+        var seenPageTokens: Set<String> = []
+        let maxPages = 50
+        var pageCount = 0
+
         repeat {
+            if let token = nextPageToken, !token.isEmpty {
+                if seenPageTokens.contains(token) { break }
+                seenPageTokens.insert(token)
+            }
+            guard pageCount < maxPages else { break }
+            pageCount += 1
+
             guard var urlComponents = URLComponents(string: "\(baseURL)/api/\(primaryEncodedMemoName)/attachments") else {
                 throw MemosAPIError.invalidURL
             }
-            
+
             var queryItems = [URLQueryItem(name: "pageSize", value: "100")]
             if let token = nextPageToken, !token.isEmpty {
                 queryItems.append(URLQueryItem(name: "pageToken", value: token))
             }
             urlComponents.queryItems = queryItems
-            
+
             guard let url = urlComponents.url else { throw MemosAPIError.invalidURL }
             let request = buildRequest(url: url)
-            
+
             let response: MemoAttachmentResponse = try await performRequest(request)
             let attachments = response.attachments.map { data in
                 Attachment(
@@ -370,8 +412,8 @@ struct MemosAPIV1: MemosAPIProtocol {
             }
             allAttachments.append(contentsOf: attachments)
             nextPageToken = response.nextPageToken
-        } while nextPageToken != nil && !nextPageToken!.isEmpty
-        
+        } while pageCount < maxPages && nextPageToken != nil && !nextPageToken!.isEmpty && !seenPageTokens.contains(nextPageToken!)
+
         return try await hydrateAttachmentsIfNeeded(allAttachments)
     }
 
@@ -379,7 +421,10 @@ struct MemosAPIV1: MemosAPIProtocol {
         -> [Attachment]
     {
         var results = attachments
+        var hydratedCount = 0
+        let maxHydrationsPerMemo = 50
         for index in results.indices {
+            guard hydratedCount < maxHydrationsPerMemo else { break }
             let attachment = results[index]
             let hasInlineContent = !(attachment.content?.isEmpty ?? true)
             let hasExternalLink = !(attachment.externalLink?.isEmpty ?? true)
@@ -387,12 +432,13 @@ struct MemosAPIV1: MemosAPIProtocol {
             if (hasInlineContent || hasExternalLink) || attachment.name.isEmpty {
                 continue
             }
+            hydratedCount += 1
 
             do {
                 let detailed = try await self.fetchAttachment(resourceName: attachment.name)
                 results[index] = detailed
             } catch {
-                Self.logger.error("Failed to hydrate attachment: \(error.localizedDescription, privacy: .public)")
+                Self.logger.error("Failed to hydrate attachment: \(error.localizedDescription, privacy: .private)")
             }
         }
         return results
@@ -450,7 +496,7 @@ struct MemosAPIV1: MemosAPIProtocol {
         let request = buildRequest(url: url, method: "POST", body: try? JSONSerialization.data(withJSONObject: body))
         
         let data: MemoData = try await performRequest(request)
-        // Memos ignores `pinned` on CreateMemo; apply it via UpdateMemo if requested.
+        // Memos 26.11.3+ preserves `pinned` on CreateMemo; fall back to UpdateMemo for 26.10–26.11.2.
         if pinned == true, !(data.pinned ?? false) {
             return try await togglePinMemo(pinned: true, memoName: data.name)
         }
@@ -615,6 +661,56 @@ struct MemosAPIV1: MemosAPIProtocol {
             externalLink: response.externalLink,
             createTime: response.createTime
         )
+    }
+
+    func deleteAttachment(attachmentName: String) async throws {
+        let resourceName = attachmentName.hasPrefix("attachments/") ? attachmentName : "attachments/\(attachmentName)"
+        let encoded = resourceName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? resourceName
+        guard let url = buildURL("/api/\(encoded)") else {
+            throw MemosAPIError.invalidURL
+        }
+        let request = buildRequest(url: url, method: "DELETE")
+        let (data, response) = try await URLSession.memosAPI.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw MemosAPIError.invalidResponse
+        }
+        guard (200...299).contains(httpResponse.statusCode) else {
+            if httpResponse.statusCode == 401 {
+                throw MemosAPIError.unauthorized
+            }
+            if let errorString = String(data: data, encoding: .utf8), !errorString.isEmpty {
+                throw MemosAPIError.serverError(errorString)
+            }
+            throw MemosAPIError.httpError(httpResponse.statusCode)
+        }
+    }
+
+    /// Memos 26.11.3+ AIService.SuggestTags (`POST /api/ai:suggestTags`)
+    func suggestTags(content: String, candidateTags: [String]) async throws -> [String] {
+        guard let url = buildURL("/api/ai:suggestTags") else {
+            throw MemosAPIError.invalidURL
+        }
+        // Proto contract: content up to 64 KiB, up to 64 candidate tags without leading '#'
+        let trimmedContent = String(content.prefix(16_384))
+        let normalizedCandidates = Array(
+            candidateTags
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "#")) }
+                .filter { !$0.isEmpty && $0.utf8.count <= 256 }
+                .prefix(64)
+        )
+        let body: [String: Any] = [
+            "content": trimmedContent,
+            "candidate_tags": normalizedCandidates
+        ]
+        let request = buildRequest(
+            url: url,
+            method: "POST",
+            body: try JSONSerialization.data(withJSONObject: body)
+        )
+        let response: SuggestTagsResponse = try await performRequest(request)
+        return (response.tags ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "#")) }
+            .filter { !$0.isEmpty }
     }
 
     func fetchComments(parentId: String) async throws -> [Memo] {

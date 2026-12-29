@@ -41,6 +41,7 @@ struct SyncQueueView: View {
             }
             .disabled(SyncEngine.shared.isSyncing)
             .help(String(localized: "Sync Now", comment: "Trigger sync button"))
+            .accessibilityLabel(String(localized: "Sync Now", comment: "Accessibility label for trigger sync button"))
         }
         .padding()
     }
@@ -154,11 +155,7 @@ struct SyncQueueView: View {
             }
         }
         .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(LiquidGlassTheme.colors.cardBackground)
-                .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
-        )
+        .contentCardSurface(cornerRadius: 12)
     }
     
     private func statusBadge(for task: OutboxTask) -> some View {
@@ -171,7 +168,7 @@ struct SyncQueueView: View {
         }
         
         return Label(text, systemImage: icon)
-            .font(.system(size: 10, weight: .bold))
+            .font(LiquidGlassTheme.typography.caption2.weight(.semibold))
             .foregroundStyle(color)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)

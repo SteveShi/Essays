@@ -4,6 +4,54 @@ All notable changes to this project will be documented in this file.
 
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-29
+
+### Added
+- ✨ **Memos 26.11.3 Stable API Integration**: Added support for `InstanceProfile.ai_features` capability discovery, on-demand server-side AI tag suggestions (`POST /api/ai:suggestTags`) in the memo composer, and remote attachment deletion (`DELETE /api/{name=attachments/*}`).
+- 📅 **Native Sidebar Mini-Calendar & Quick Date Jump**: Added a borderless, collapsible mini-calendar docked at the bottom of the macOS/iPadOS native sidebar, with a native popover picker to jump directly to any year, month, or exact date.
+- 👤 **Local Account Profile Customization**: Local accounts now support custom nicknames and custom avatars (auto-resized JPEG stored in Application Support, with macOS file picker and iOS `PhotosPicker`).
+- 🧭 **Right-Hand Inspector & What's New**: Added a toggleable macOS/iPadOS Inspector featuring a 2×2 interactive Overview grid and Tag Cloud, plus a native `What's New in Essays` sheet under the macOS Help menu.
+
+### Changed
+- 🎨 **Apple HIG & Liquid Glass Redesign**: Separated crisp semantic content cards (`ContentCardSurface`) from translucent floating control chrome (`AdaptiveControlSurface` with native OS 26 `.glassEffect` and Reduce Transparency fallbacks); unified macOS and iPadOS onto native `List(.sidebar)` with toolbar `.searchable`, introduced a native 4-tab `TabView` for iPhone compact screens, migrated typography to Dynamic Type, and added full VoiceOver / Reduce Motion / Increased Contrast support.
+- 👥 **Redesigned Login & Multi-Account Management**: Rebuilt the Login screen with full-width segmented controls, aligned token visibility toggles, and a built-in Saved Accounts switcher so broken remote accounts never trap users; added direct account deletion with confirmation across Login, Settings, and Sidebar menus.
+- 🧹 **Settings Cleanup & Full Localization**: Removed unimplemented placeholder AI settings in favor of live Memos 26.11.3 server capability indicators, added an image cache cleanup action, and completed English & Simplified Chinese (`zh-Hans`) localizations across all new views.
+
+### Fixed
+- 🩺 **Accurate Remote Account Health & Auth Detection**: Server health checks now verify both `/api/instance/profile` and `/api/auth/me` and accurately surface `Auth Expired`, `Server Error`, or `Server Offline` instead of falsely reporting `Online` on 401/error responses.
+- 📜 **Unlimited Progressive Timeline Pagination**: Fixed a bug where timelines with fewer than 20 memos falsely displayed the "Showing first 500 memos" notice, and removed the artificial 500-memo hard cap in favor of progressive paging.
+- 📱 **iOS Navigation & Quick Actions**: Replaced deprecated `NavigationView` with `NavigationStack`, resolved compact iPhone double-navigation conflicts, and wired the iOS Quick Capture shortcut action.
+
+### Security
+- 🔐 **Keychain-Only Token Storage & Same-Origin Image Auth**: Removed plaintext token writes to `UserDefaults` (auto-migrating legacy keys into Keychain with `AfterFirstUnlockThisDeviceOnly`) and enforced strict same-origin (`scheme`, `host`, `port`) authorization plus cross-host redirect header stripping on both API and attachment image requests.
+- 🛡️ **Link Sanitization, ATS & Supply-Chain Hardening**: Blocked non-HTTP(S) schemes (including `file://`) in attachment `externalLink` and archive imports, enforced 25 MB image / 100 MB archive size caps with SHA256-keyed LRU image cache cleanup on sign-out, tightened ATS from `NSAllowsArbitraryLoads` to `NSAllowsLocalNetworking` with TLS 1.2+, pinned `MarkdownView` to an exact commit SHA, and pinned Sparkle release tools with SHA256 verification.
+
+---
+
+### Chinese
+
+### 新增
+- ✨ **适配 Memos 26.11.3 稳定版 API**：接入 `InstanceProfile.ai_features` 实例 AI 能力探测、编辑器服务端 AI 标签推荐（`POST /api/ai:suggestTags`）以及远程附件删除（`DELETE /api/{name=attachments/*}`）。
+- 📅 **侧栏无边框可折叠月历与年月日快选**：在 macOS / iPadOS 原生侧栏底部新增仿系统日历风格的紧凑可折叠月历，点击月份标题可弹出原生快选面板一键直达任意年、月或指定日期。
+- 👤 **本地账户自定义昵称与头像**：本地模式现支持在侧栏菜单与设置页修改昵称、更换或移除头像（自动缩放压缩并托管存储，macOS 支持系统文件选择器，iOS 支持原生 `PhotosPicker`）。
+- 🧭 **右侧检查器与新功能引导**：新增可折叠的右侧检查器（2×2 交互式概览统计网格 + 标签云），并在 macOS 帮助菜单下新增原生「Essays 新功能」面板。
+
+### 变更
+- 🎨 **Apple HIG 与 Liquid Glass 界面重规划**：明确分离纯净高对比内容卡片（`ContentCardSurface`）与悬浮控制层玻璃材质（`AdaptiveControlSurface`，支持 OS 26 原生 `.glassEffect` 与降低透明度回退）；macOS / iPadOS 统一采用原生 `List(.sidebar)` 与工具栏 `.searchable`，iPhone 紧凑屏切换为原生四标签 `TabView`，全局迁移至 Dynamic Type 动态字体并补齐 VoiceOver / 减弱动态效果 / 增强对比度适配。
+- 👥 **登录界面重排与完整多账户管理**：重构登录页为全宽分段控件与对齐输入框，并在登录页内嵌「已保存的账户」列表，切入故障远程账户时可一键切回本地账户或直接删除；设置页、登录页与侧栏菜单均支持带二次确认的直接删除任意账户。
+- 🧹 **设置页去占位化与全量本地化**：移除无后端接线的虚假 AI 占位设置项，改为展示真实的 Memos 26.11.3 服务端 AI 能力状态；新增「清理图片缓存」功能，并补齐全部新增界面的中英文本地化词条。
+
+### 修复
+- 🩺 **远程账户连通性与认证状态精准检测**：连通性检查现同步校验 `/api/instance/profile` 与 `/api/auth/me`，不再吞掉 401 或服务端错误，如实区分「认证失效」「服务异常」「服务器离线」并提供一键重新登录入口。
+- 📜 **时间线无限渐进分页**：修复便签数不足 20 条时误报「仅显示前 500 条闪念」的逻辑缺陷，并移除 500 条硬上限改为真正按需分页加载。
+- 📱 **iOS 导航与快捷操作修复**：全面从废弃 `NavigationView` 迁移至 `NavigationStack`，消除 iPhone 双导航冲突，并打通 iOS 快速记录快捷动作。
+
+### 安全
+- 🔐 **纯钥匙串令牌存储与图片同源鉴权**：彻底停止向 `UserDefaults` 明文写入访问令牌（启动时自动迁移并清理旧键，钥匙串收紧为 `AfterFirstUnlockThisDeviceOnly`）；API 与图片下载强制校验同源后才附带 `Authorization`，并在跨源重定向时剥离鉴权头。
+- 🛡️ **外链清洗、ATS 收紧与供应链加固**：禁止附件 `externalLink` 与导入归档中的 `file://` 等非 HTTP(S) 协议，增加 25 MB 单图与 100 MB 归档体积上限及登出自动清理 SHA256 LRU 缓存；ATS 由 `NSAllowsArbitraryLoads` 收紧为 `NSAllowsLocalNetworking` 并强制 TLS 1.2+；锁定 `MarkdownView` 精确 commit 与发布流水线 Sparkle 2.9.1 SHA256 校验。
+
+---
+
 ## [2.9.4] - 2026-11-22
 
 ### Changed

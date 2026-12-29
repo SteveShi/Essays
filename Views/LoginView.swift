@@ -5,10 +5,11 @@ import AppKit
 
 struct LoginView: View {
     @Environment(AppState.self) var appState: AppState
+    @Environment(\.dismiss) private var dismiss
 
     enum ServiceMode: String, CaseIterable {
-        case local
         case remote
+        case local
 
         var displayName: String {
             switch self {
@@ -21,8 +22,8 @@ struct LoginView: View {
     }
 
     enum RemoteAuthTab: Int, CaseIterable {
-        case credentials
         case token
+        case credentials
 
         var displayName: String {
             switch self {
@@ -37,31 +38,174 @@ struct LoginView: View {
     @State private var selectedMode: ServiceMode = .remote
     @State private var remoteAuthTab: RemoteAuthTab = .token
 
-    // 远程模式字段
     @State private var serverURL: String = ""
     @State private var accessToken: String = ""
     @State private var username: String = ""
     @State private var password: String = ""
-    @State private var selectedAPIVersion: MemosAPIVersion = .v1
     @State private var localDataDirectoryPath: String = ""
 
     @State private var isLoading = false
+    @State private var showAccessToken = false
     @State private var errorMessage: String?
-    @Environment(\.dismiss) private var dismiss
+    @State private var accountPendingDeletion: Account?
+
+    private var savedAccounts: [Account] {
+        AccountManager.shared.accounts
+    }
+
+    private var isPresentedAsAddAccountSheet: Bool {
+        appState.isLoggedIn
+    }
+
+    private var headerSubtitle: String {
+        switch selectedMode {
+        case .remote:
+            return String(localized: "Connect to your Memos server", comment: "Subtitle for login screen")
+        case .local:
+            return String(localized: "Offline-first local memo workspace", comment: "Subtitle for local mode login screen")
+        }
+    }
+
+    private var isInsecureNonLocalHTTP: Bool {
+        let trimmed = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.lowercased().hasPrefix("http://"),
+              let url = URL(string: trimmed),
+              let host = url.host?.lowercased(),
+              !host.isEmpty else {
+            return false
+        }
+        return !Self.isLocalHost(host)
+    }
+
+    private static func isLocalHost(_ host: String) -> Bool {
+        if host == "localhost" || host == "127.0.0.1" || host == "::1" || host.hasSuffix(".local") {
+            return true
+        }
+        if host.hasPrefix("10.") || host.hasPrefix("192.168.") {
+            return true
+        }
+        if host.hasPrefix("172.") {
+            let parts = host.split(separator: ".")
+            if parts.count >= 2, let second = Int(parts[1]), (16...31).contains(second) {
+                return true
+            }
+        }
+        return false
+    }
 
     var body: some View {
-        #if os(iOS)
-        NavigationView {
+        Group {
+            #if os(iOS)
+            iosBody
+            #else
+            macOSBody
+            #endif
+        }
+        .onAppear {
+            configureInitialFormState()
+        }
+        .confirmationDialog(
+            String(localized: "Delete Account?", comment: "Confirmation title for deleting a saved account"),
+            isPresented: Binding(
+                get: { accountPendingDeletion != nil },
+                set: { if !$0 { accountPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let target = accountPendingDeletion {
+                Button(String(localized: "Delete", comment: "Confirm delete account action"), role: .destructive) {
+                    appState.removeAccount(target)
+                    accountPendingDeletion = nil
+                }
+            }
+            Button(String(localized: "Cancel", comment: "Cancel button"), role: .cancel) {
+                accountPendingDeletion = nil
+            }
+        } message: {
+            if let target = accountPendingDeletion {
+                Text(
+                    String(
+                        localized: "Remove \"\(target.displayName)\" and its saved credentials from this device?",
+                        comment: "Confirmation message for deleting a saved account"
+                    )
+                )
+            }
+        }
+    }
+
+    private func configureInitialFormState() {
+        if let reauth = appState.accountReauthNeeded, reauth.mode == .remote {
+            selectedMode = .remote
+            serverURL = reauth.serverURL ?? ""
+            username = reauth.username ?? ""
+            accessToken = ""
+            password = ""
+            return
+        }
+
+        if isPresentedAsAddAccountSheet {
+            serverURL = ""
+            accessToken = ""
+            username = ""
+            password = ""
+            localDataDirectoryPath = ""
+            return
+        }
+
+        serverURL = appState.serverURL
+        accessToken = ""
+        if let account = AccountManager.shared.activeAccount, account.mode == .local {
+            selectedMode = .local
+            localDataDirectoryPath = account.dataDirectoryPath ?? ""
+        }
+    }
+
+    private func prefillRemoteAccountForReauth(_ account: Account) {
+        selectedMode = .remote
+        serverURL = account.serverURL ?? ""
+        username = account.username ?? ""
+        accessToken = ""
+        password = ""
+        errorMessage = nil
+    }
+
+    // MARK: - iOS Body
+
+    #if os(iOS)
+    private var iosBody: some View {
+        NavigationStack {
             Form {
+                if !isPresentedAsAddAccountSheet && !savedAccounts.isEmpty {
+                    if let reauth = appState.accountReauthNeeded {
+                        Section {
+                            Label(
+                                String(
+                                    localized: "Credentials for \"\(reauth.displayName)\" are missing or expired. Sign in again, switch accounts, or delete it.",
+                                    comment: "Banner shown when a remote account needs re-authentication"
+                                ),
+                                systemImage: "exclamationmark.triangle.fill"
+                            )
+                            .font(.footnote)
+                            .foregroundStyle(.orange)
+                        }
+                    }
+
+                    Section(String(localized: "Saved Accounts", comment: "Saved accounts section header")) {
+                        ForEach(savedAccounts) { account in
+                            savedAccountRow(account)
+                        }
+                    }
+                }
+
                 Section {
-                    Picker("Mode", selection: $selectedMode) {
+                    Picker(String(localized: "Mode", comment: "Service mode picker label"), selection: $selectedMode) {
                         ForEach(ServiceMode.allCases, id: \.self) { mode in
                             Text(mode.displayName).tag(mode)
                         }
                     }
                     .pickerStyle(.segmented)
                 } header: {
-                    Text("Service Mode")
+                    Text(String(localized: "Service Mode", comment: "Service mode section header"))
                 }
 
                 switch selectedMode {
@@ -70,10 +214,10 @@ struct LoginView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Label(String(localized: "Offline-First Storage", comment: "Local mode storage label"), systemImage: "internaldrive")
                                 .font(.subheadline)
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(.secondary)
                             Text(String(localized: "Memos will be stored locally on your device. No network connection required.", comment: "Local mode description"))
                                 .font(.caption)
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 4)
                     } header: {
@@ -82,23 +226,26 @@ struct LoginView: View {
 
                 case .remote:
                     Section {
-                        TextField("Server URL", text: $serverURL)
+                        TextField(String(localized: "https://your-memos-server.com", comment: "Placeholder for server URL field"), text: $serverURL)
                             .textContentType(.URL)
                             .keyboardType(.URL)
                             .autocapitalization(.none)
                             .autocorrectionDisabled()
 
-                        Picker("API Version", selection: $selectedAPIVersion) {
-                            ForEach(MemosAPIVersion.allCases, id: \.self) { version in
-                                Text(version.rawValue).tag(version)
-                            }
+                        if isInsecureNonLocalHTTP {
+                            Label(
+                                String(localized: "Using unencrypted HTTP on a non-local address exposes credentials in transit. HTTPS is strongly recommended.", comment: "Security warning for non-local HTTP URL"),
+                                systemImage: "exclamationmark.shield.fill"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.orange)
                         }
                     } header: {
-                        Text("Server")
+                        Text(String(localized: "Server URL", comment: "Label for server URL field"))
                     }
 
                     Section {
-                        Picker("Auth Method", selection: $remoteAuthTab) {
+                        Picker(String(localized: "Authentication Method", comment: "Auth method picker label"), selection: $remoteAuthTab) {
                             ForEach(RemoteAuthTab.allCases, id: \.self) { tab in
                                 Text(tab.displayName).tag(tab)
                             }
@@ -107,28 +254,49 @@ struct LoginView: View {
 
                         switch remoteAuthTab {
                         case .token:
-                            TextField("Access Token", text: $accessToken)
+                            HStack {
+                                Group {
+                                    if showAccessToken {
+                                        TextField(String(localized: "Access Token", comment: "Placeholder for access token field"), text: $accessToken)
+                                    } else {
+                                        SecureField(String(localized: "Access Token", comment: "Placeholder for access token field"), text: $accessToken)
+                                    }
+                                }
                                 .textContentType(.password)
                                 .autocapitalization(.none)
                                 .autocorrectionDisabled()
+
+                                Button {
+                                    showAccessToken.toggle()
+                                } label: {
+                                    Image(systemName: showAccessToken ? "eye.slash" : "eye")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(
+                                    showAccessToken
+                                        ? String(localized: "Hide Access Token", comment: "Accessibility label to hide token")
+                                        : String(localized: "Show Access Token", comment: "Accessibility label to show token")
+                                )
+                            }
                         case .credentials:
-                            TextField("Username", text: $username)
+                            TextField(String(localized: "Username", comment: "Placeholder for username field"), text: $username)
                                 .textContentType(.username)
                                 .autocapitalization(.none)
                                 .autocorrectionDisabled()
 
-                            SecureField("Password", text: $password)
+                            SecureField(String(localized: "Password", comment: "Placeholder for password field"), text: $password)
                                 .textContentType(.password)
                         }
                     } header: {
-                        Text("Authentication")
+                        Text(String(localized: "Authentication", comment: "Authentication section header"))
                     }
                 }
 
                 if let error = errorMessage {
                     Section {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundColor(.red)
+                            .foregroundStyle(.red)
                             .font(.callout)
                     }
                 }
@@ -150,109 +318,160 @@ struct LoginView: View {
                     .disabled(!canSignIn)
                 }
             }
-            .navigationTitle("Essays")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle(
+                isPresentedAsAddAccountSheet
+                    ? String(localized: "Add Account", comment: "Sheet title when adding an account")
+                    : String(localized: "Essays", comment: "Application name")
+            )
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if appState.isLoggedIn {
+                if isPresentedAsAddAccountSheet {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") {
+                        Button(String(localized: "Cancel", comment: "Cancel button")) {
                             dismiss()
                         }
                     }
                 }
             }
         }
-        .onAppear {
-            serverURL = appState.serverURL
-            accessToken = appState.accessToken
-        }
-        #else
-        VStack(spacing: 0) {
-            Spacer()
+    }
+    #endif
 
-            VStack(spacing: 32) {
-                headerView
-                loginForm
+    // MARK: - macOS Body
+
+    #if os(macOS)
+    private var macOSBody: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Spacer(minLength: 24)
+
+                VStack(spacing: 22) {
+                    headerView
+
+                    if !isPresentedAsAddAccountSheet && !savedAccounts.isEmpty {
+                        savedAccountsSection
+                        Divider()
+                    }
+
+                    loginForm
+                }
+                .padding(28)
+                .frame(width: 440)
+                .contentCardSurface(cornerRadius: 16)
+
+                Spacer(minLength: 24)
             }
-            .padding(40)
-            .frame(maxWidth: 480)
-            .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(.ultraThinMaterial)
-                    .shadow(color: Color.black.opacity(0.1), radius: 20, x: 0, y: 10)
-            )
-
-            Spacer()
+            .frame(maxWidth: .infinity, minHeight: isPresentedAsAddAccountSheet ? 460 : 560)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color.accentColor.opacity(0.05),
-                    Color.clear,
-                    Color.accentColor.opacity(0.03),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-        )
+        .background(LiquidGlassTheme.colors.windowBackground.ignoresSafeArea())
         .overlay(alignment: .topTrailing) {
-            // 只在已经有登录账户（即作为弹窗展示时）才显示取消按钮
-            if appState.isLoggedIn {
+            if isPresentedAsAddAccountSheet {
                 Button {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.title)
-                        .foregroundStyle(LiquidGlassTheme.colors.tertiaryText)
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .padding(24)
+                .padding(16)
+                .accessibilityLabel(String(localized: "Close", comment: "Close modal button"))
             }
         }
-        .onAppear {
-            serverURL = appState.serverURL
-            accessToken = appState.accessToken
-            if let account = AccountManager.shared.activeAccount, account.mode == .local {
-                localDataDirectoryPath = account.dataDirectoryPath ?? ""
-            }
-        }
-        #endif
     }
-
-    // MARK: - Header
 
     private var headerView: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "note.text")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [.accentColor, .accentColor.opacity(0.7)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+        VStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.accentColor.opacity(0.14))
+                .frame(width: 48, height: 48)
+                .overlay(
+                    Image(systemName: selectedMode == .local ? "internaldrive" : "note.text")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
                 )
+                .accessibilityHidden(true)
 
-            Text(String(localized: "Essays", comment: "Application name"))
-                .font(LiquidGlassTheme.typography.largeTitle)
-                .foregroundColor(LiquidGlassTheme.colors.text)
+            Text(
+                isPresentedAsAddAccountSheet
+                    ? String(localized: "Add Account", comment: "Sheet title when adding an account")
+                    : String(localized: "Essays", comment: "Application name")
+            )
+            .font(LiquidGlassTheme.typography.title2)
+            .foregroundStyle(LiquidGlassTheme.colors.text)
 
-            Text(String(localized: "Connect to your Memos server", comment: "Subtitle for login screen"))
-                .font(LiquidGlassTheme.typography.subheadline)
-                .foregroundColor(LiquidGlassTheme.colors.secondaryText)
+            Text(headerSubtitle)
+                .font(LiquidGlassTheme.typography.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
     }
 
-    // MARK: - Login Form
+    private var savedAccountsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let reauth = appState.accountReauthNeeded {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .padding(.top, 1)
+                    Text(
+                        String(
+                            localized: "Credentials for \"\(reauth.displayName)\" are missing or expired. Sign in again, switch accounts, or delete it.",
+                            comment: "Banner shown when a remote account needs re-authentication"
+                        )
+                    )
+                    .font(LiquidGlassTheme.typography.caption)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.orange.opacity(0.12))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(Color.orange.opacity(0.3), lineWidth: 0.5)
+                        )
+                )
+            }
+
+            Text(String(localized: "Saved Accounts", comment: "Saved accounts section header"))
+                .font(LiquidGlassTheme.typography.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            VStack(spacing: 0) {
+                ForEach(Array(savedAccounts.enumerated()), id: \.element.id) { index, account in
+                    savedAccountRow(account)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                    if index < savedAccounts.count - 1 {
+                        Divider()
+                            .padding(.leading, 48)
+                    }
+                }
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(LiquidGlassTheme.colors.tertiaryBackground.opacity(0.75))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(LiquidGlassTheme.colors.border.opacity(0.28), lineWidth: 0.5)
+                    )
+            )
+        }
+    }
 
     private var loginForm: some View {
-        VStack(spacing: 20) {
-            // 服务模式下拉菜单
-            modePicker
+        VStack(alignment: .leading, spacing: 16) {
+            Picker(String(localized: "Service Mode", comment: "Service mode section header"), selection: $selectedMode) {
+                ForEach(ServiceMode.allCases, id: \.self) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
 
-            // 根据模式显示不同的表单
             switch selectedMode {
             case .local:
                 localModeForm
@@ -260,167 +479,144 @@ struct LoginView: View {
                 remoteModeForm
             }
 
-            // 错误信息
             if let error = errorMessage {
-                HStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundColor(LiquidGlassTheme.colors.error)
+                        .foregroundStyle(LiquidGlassTheme.colors.error)
+                        .padding(.top, 1)
 
                     Text(error)
                         .font(LiquidGlassTheme.typography.callout)
-                        .foregroundColor(LiquidGlassTheme.colors.error)
+                        .foregroundStyle(LiquidGlassTheme.colors.error)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.top, 8)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(LiquidGlassTheme.colors.error.opacity(0.1))
+                )
             }
 
-            // 登录按钮
             signInButton
         }
     }
 
-    // MARK: - 模式选择
+    private var localModeForm: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "internaldrive")
+                    .font(.body)
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.top, 1)
 
-    private var modePicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(String(localized: "Service Mode", comment: "Label for service mode picker"))
-                .font(LiquidGlassTheme.typography.caption)
-                .foregroundColor(LiquidGlassTheme.colors.secondaryText)
-                .textCase(.uppercase)
-                .tracking(1)
-
-            Picker(String(localized: "Service Mode", comment: "Picker for service mode"), selection: $selectedMode) {
-                ForEach(ServiceMode.allCases, id: \.self) { mode in
-                    Text(mode.displayName).tag(mode)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "Offline-First Database", comment: "Local mode database header"))
+                        .font(LiquidGlassTheme.typography.callout.weight(.medium))
+                    Text(String(localized: "Memos are stored locally in your selected folder with no network required.", comment: "Local mode description"))
+                        .font(LiquidGlassTheme.typography.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(LiquidGlassTheme.colors.tertiaryBackground.opacity(0.7))
+            )
 
-    // MARK: - 本地模式表单
+            VStack(alignment: .leading, spacing: 6) {
+                Text(String(localized: "Data Folder", comment: "Data folder label in account settings"))
+                    .font(LiquidGlassTheme.typography.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
 
-    private var localModeForm: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: "Offline-First Database", comment: "Label for local offline mode"))
-                .font(LiquidGlassTheme.typography.caption)
-                .foregroundColor(LiquidGlassTheme.colors.secondaryText)
-                .textCase(.uppercase)
-                .tracking(1)
+                HStack(spacing: 10) {
+                    Text(
+                        localDataDirectoryPath.isEmpty
+                            ? String(localized: "No folder selected", comment: "Placeholder when local data folder is not selected")
+                            : localDataDirectoryPath
+                    )
+                    .font(LiquidGlassTheme.typography.footnote)
+                    .foregroundStyle(localDataDirectoryPath.isEmpty ? .secondary : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(LiquidGlassTheme.colors.tertiaryBackground.opacity(0.85))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .stroke(LiquidGlassTheme.colors.border.opacity(0.35), lineWidth: 0.5)
+                            )
+                    )
 
-            Text(String(localized: "Memos will be stored in an offline-first local database. No network connection is required.", comment: "Help text for local storage mode"))
-                .font(LiquidGlassTheme.typography.footnote)
-                .foregroundColor(LiquidGlassTheme.colors.tertiaryText)
-
-            #if os(macOS)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Text(localDataDirectoryPath.isEmpty
-                         ? String(localized: "No folder selected", comment: "Placeholder when local data folder is not selected")
-                         : localDataDirectoryPath)
-                        .font(LiquidGlassTheme.typography.footnote)
-                        .foregroundColor(LiquidGlassTheme.colors.secondaryText)
-                        .lineLimit(2)
-                        .textSelection(.enabled)
-
-                    Spacer()
-
-                    Button(String(localized: "Choose Folder", comment: "Button to choose local data folder")) {
-                        chooseLocalDataFolderForNewStorage()
+                    Button(String(localized: "Choose Folder…", comment: "Button to choose local data folder")) {
+                        chooseLocalDataFolder()
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.small)
                 }
-
-                Button {
-                    chooseExistingLocalDataFolder()
-                } label: {
-                    Label(
-                        String(localized: "Use Existing Local Folder", comment: "Button to select an existing local data folder"),
-                        systemImage: "folder"
-                    )
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
             }
-            #else
-            // iOS: 使用应用的Documents目录
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: "folder.fill")
-                        .foregroundColor(LiquidGlassTheme.colors.accent)
-                    Text(String(localized: "Data will be stored in app's local storage", comment: "iOS local mode storage info"))
-                        .font(LiquidGlassTheme.typography.footnote)
-                        .foregroundColor(LiquidGlassTheme.colors.secondaryText)
-                }
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(LiquidGlassTheme.colors.accent.opacity(0.1))
-                )
-            }
-            #endif
         }
     }
 
-    // MARK: - 远程模式表单
-
     private var remoteModeForm: some View {
-        VStack(spacing: 16) {
-            // Server URL & API Version
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(String(localized: "Server URL", comment: "Label for server URL field"))
-                        .font(LiquidGlassTheme.typography.caption)
-                        .foregroundColor(LiquidGlassTheme.colors.secondaryText)
-                        .textCase(.uppercase)
-                        .tracking(1)
-                    Spacer()
-                    Picker(String(localized: "API Version", comment: "API version picker"), selection: $selectedAPIVersion) {
-                        ForEach(MemosAPIVersion.allCases, id: \.self) { version in
-                            Text(version.rawValue).tag(version)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .controlSize(.small)
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(String(localized: "Server URL", comment: "Label for server URL field"))
+                    .font(LiquidGlassTheme.typography.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
 
                 TextField(
-                    String(
-                        localized: "https://your-memos-server.com",
-                        comment: "Placeholder for server URL field"), text: $serverURL
+                    String(localized: "https://your-memos-server.com", comment: "Placeholder for server URL field"),
+                    text: $serverURL
                 )
                 .textFieldStyle(.roundedBorder)
                 .font(LiquidGlassTheme.typography.body)
                 .autocorrectionDisabled()
-            }
 
-            // 认证选项卡
-            Picker(String(localized: "Authentication Method", comment: "Auth method picker label"), selection: $remoteAuthTab) {
-                ForEach(RemoteAuthTab.allCases, id: \.self) { tab in
-                    Text(tab.displayName).tag(tab)
+                if isInsecureNonLocalHTTP {
+                    Label(
+                        String(localized: "Using unencrypted HTTP on a non-local address exposes credentials in transit. HTTPS is strongly recommended.", comment: "Security warning for non-local HTTP URL"),
+                        systemImage: "exclamationmark.shield.fill"
+                    )
+                    .font(LiquidGlassTheme.typography.caption)
+                    .foregroundStyle(LiquidGlassTheme.colors.warning)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .pickerStyle(.segmented)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(String(localized: "Authentication", comment: "Authentication section header"))
+                    .font(LiquidGlassTheme.typography.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
+
+                Picker(String(localized: "Authentication Method", comment: "Auth method picker label"), selection: $remoteAuthTab) {
+                    ForEach(RemoteAuthTab.allCases, id: \.self) { tab in
+                        Text(tab.displayName).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
 
             switch remoteAuthTab {
-            case .credentials:
-                credentialsForm
             case .token:
                 tokenForm
+            case .credentials:
+                credentialsForm
             }
         }
     }
 
     private var credentialsForm: some View {
-        VStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(String(localized: "Username", comment: "Label for username field"))
-                    .font(LiquidGlassTheme.typography.caption)
-                    .foregroundColor(LiquidGlassTheme.colors.secondaryText)
-                    .textCase(.uppercase)
-                    .tracking(1)
+                    .font(LiquidGlassTheme.typography.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
 
                 TextField(String(localized: "Username", comment: "Placeholder for username field"), text: $username)
                     .textFieldStyle(.roundedBorder)
@@ -428,51 +624,64 @@ struct LoginView: View {
                     .autocorrectionDisabled()
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(String(localized: "Password", comment: "Label for password field"))
-                    .font(LiquidGlassTheme.typography.caption)
-                    .foregroundColor(LiquidGlassTheme.colors.secondaryText)
-                    .textCase(.uppercase)
-                    .tracking(1)
+                    .font(LiquidGlassTheme.typography.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
 
                 SecureField(String(localized: "Password", comment: "Placeholder for password field"), text: $password)
                     .textFieldStyle(.roundedBorder)
                     .font(LiquidGlassTheme.typography.body)
                     .onSubmit {
-                        Task {
-                            await signIn()
-                        }
+                        Task { await signIn() }
                     }
             }
         }
     }
 
     private var tokenForm: some View {
-        VStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(String(localized: "Access Token", comment: "Label for access token field"))
-                    .font(LiquidGlassTheme.typography.caption)
-                    .foregroundColor(LiquidGlassTheme.colors.secondaryText)
-                    .textCase(.uppercase)
-                    .tracking(1)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(String(localized: "Access Token", comment: "Label for access token field"))
+                .font(LiquidGlassTheme.typography.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
 
-                SecureField(String(localized: "Access Token", comment: "Placeholder for access token field"), text: $accessToken)
-                    .textFieldStyle(.roundedBorder)
-                    .font(LiquidGlassTheme.typography.body)
-                    .onSubmit {
-                        Task {
-                            await signIn()
-                        }
+            ZStack(alignment: .trailing) {
+                Group {
+                    if showAccessToken {
+                        TextField(String(localized: "Access Token", comment: "Placeholder for access token field"), text: $accessToken)
+                    } else {
+                        SecureField(String(localized: "Access Token", comment: "Placeholder for access token field"), text: $accessToken)
                     }
+                }
+                .textFieldStyle(.roundedBorder)
+                .font(LiquidGlassTheme.typography.body)
+                .onSubmit {
+                    Task { await signIn() }
+                }
+
+                Button {
+                    showAccessToken.toggle()
+                } label: {
+                    Image(systemName: showAccessToken ? "eye.slash" : "eye")
+                        .font(LiquidGlassTheme.typography.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 4)
+                .accessibilityLabel(
+                    showAccessToken
+                        ? String(localized: "Hide Access Token", comment: "Accessibility label to hide token")
+                        : String(localized: "Show Access Token", comment: "Accessibility label to show token")
+                )
             }
 
             Text(String(localized: "Use personal access token for API authentication", comment: "Help text for access token"))
-                .font(LiquidGlassTheme.typography.footnote)
-                .foregroundColor(LiquidGlassTheme.colors.tertiaryText)
+                .font(LiquidGlassTheme.typography.caption)
+                .foregroundStyle(.secondary)
         }
     }
-
-    // MARK: - 登录按钮
 
     private var signInButton: some View {
         Button {
@@ -491,11 +700,85 @@ struct LoginView: View {
                     .font(LiquidGlassTheme.typography.headline)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .padding(.vertical, 4)
         }
         .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .keyboardShortcut(.defaultAction)
         .disabled(!canSignIn)
-        .padding(.top, 8)
+        .padding(.top, 4)
+    }
+    #endif
+
+    // MARK: - Shared Saved Account Row
+
+    private func savedAccountRow(_ account: Account) -> some View {
+        let isHealthy = appState.hasValidCredentials(for: account)
+        return HStack(spacing: 10) {
+            AccountAvatarView(
+                displayName: account.displayName,
+                avatarPath: account.avatarPath,
+                isLocalMode: account.mode == .local,
+                size: 28,
+                revision: appState.avatarRevision
+            )
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(account.displayName)
+                        .font(LiquidGlassTheme.typography.callout.weight(.medium))
+                        .lineLimit(1)
+
+                    if !isHealthy {
+                        Text(String(localized: "Needs Sign-In", comment: "Badge when remote account token is missing"))
+                            .font(LiquidGlassTheme.typography.caption2.weight(.medium))
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(Color.orange.opacity(0.14)))
+                    }
+                }
+
+                Text(
+                    account.mode == .local
+                        ? String(localized: "Local Mode", comment: "Account mode label")
+                        : (account.serverURL ?? "")
+                )
+                .font(LiquidGlassTheme.typography.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            }
+
+            Spacer(minLength: 8)
+
+            if isHealthy {
+                Button(String(localized: "Switch", comment: "Button to switch to a saved account")) {
+                    appState.switchToAccount(account)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            } else {
+                Button(String(localized: "Re-authenticate", comment: "Button to prefill broken account for sign-in")) {
+                    prefillRemoteAccountForReauth(account)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            Button(role: .destructive) {
+                accountPendingDeletion = account
+            } label: {
+                Image(systemName: "trash")
+                    .font(LiquidGlassTheme.typography.caption)
+                    .frame(minWidth: 24, minHeight: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.red)
+            .help(String(localized: "Delete Account", comment: "Tooltip for delete account button"))
+            .accessibilityLabel(String(localized: "Delete Account", comment: "Accessibility label for delete account button"))
+        }
     }
 
     private var signInButtonTitle: String {
@@ -509,8 +792,6 @@ struct LoginView: View {
             : String(localized: "Sign In", comment: "Button text to start login")
     }
 
-    // MARK: - 验证
-
     private var canSignIn: Bool {
         guard !isLoading else { return false }
 
@@ -519,7 +800,6 @@ struct LoginView: View {
             #if os(macOS)
             return !localDataDirectoryPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             #else
-            // iOS: 不需要选择文件夹，直接允许登录
             return true
             #endif
         case .remote:
@@ -527,17 +807,17 @@ struct LoginView: View {
             guard !normalizedServerURL.isEmpty else { return false }
             switch remoteAuthTab {
             case .credentials:
-                return !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    && !password.isEmpty
+                return !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
             case .token:
                 return !accessToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }
         }
     }
 
-    // MARK: - 操作
+    // MARK: - Sign In Actions
 
     private func signIn() async {
+        let wasSheet = isPresentedAsAddAccountSheet
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
@@ -548,6 +828,9 @@ struct LoginView: View {
                 await signInLocal()
             case .remote:
                 try await signInRemote()
+            }
+            if errorMessage == nil && appState.isLoggedIn && wasSheet {
+                dismiss()
             }
         } catch {
             if error.isCancellationLike {
@@ -566,20 +849,25 @@ struct LoginView: View {
         }
         let dataPath = selectedFolder
         #else
-        // iOS: 使用应用的Documents目录
         let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path ?? ""
         let dataPath = documentsPath
         #endif
 
-        // 创建并保存本地账户
-        let account = Account.localAccount(dataDirectoryPath: dataPath)
+        let existingLocal = AccountManager.shared.accounts.first { $0.mode == .local }
+        let account = Account.localAccount(
+            displayName: existingLocal?.displayName ?? String(localized: "Local Account", comment: "Default local account name"),
+            dataDirectoryPath: dataPath,
+            avatarPath: existingLocal?.avatarPath
+        )
         let savedAccount = AccountManager.shared.addAccount(account)
         let resolvedAccount = LocalDatabase.shared.activateStore(for: savedAccount) ?? savedAccount
         AccountManager.shared.setActiveAccount(resolvedAccount)
 
-        appState.currentUser = User.localUser
+        appState.accountReauthNeeded = nil
+        appState.currentUser = User.localUser(displayName: resolvedAccount.displayName, avatarUrl: resolvedAccount.avatarPath)
         appState.isLoggedIn = true
         appState.saveCredentials()
+        appState.loadLocalCachedMemos()
     }
 
     private func signInRemote() async throws {
@@ -604,7 +892,7 @@ struct LoginView: View {
             MemosAPIClient.shared.configure(
                 serverURL: normalizedServerURL,
                 accessToken: "",
-                apiVersion: selectedAPIVersion
+                apiVersion: .v1
             )
             let user = try await MemosAPIClient.shared.signIn(username: normalizedUsername, password: password)
             let token = MemosAPIClient.shared.accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -617,22 +905,23 @@ struct LoginView: View {
                 )
             }
 
-            // 保存远程账户
             let account = Account.remoteAccount(
                 displayName: user.displayNameResolved,
                 serverURL: normalizedServerURL,
-                apiVersion: selectedAPIVersion,
+                apiVersion: .v1,
                 username: normalizedUsername
             )
             let savedAccount = AccountManager.shared.addAccount(account, accessToken: token)
             let resolvedAccount = LocalDatabase.shared.activateStore(for: savedAccount) ?? savedAccount
             AccountManager.shared.setActiveAccount(resolvedAccount)
 
+            appState.accountReauthNeeded = nil
             appState.serverURL = normalizedServerURL
             appState.accessToken = token
             appState.currentUser = user
             appState.isLoggedIn = true
             appState.saveCredentials()
+            appState.loadLocalCachedMemos()
 
         case .token:
             let normalizedAccessToken = accessToken.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -644,57 +933,43 @@ struct LoginView: View {
             MemosAPIClient.shared.configure(
                 serverURL: normalizedServerURL,
                 accessToken: normalizedAccessToken,
-                apiVersion: selectedAPIVersion
+                apiVersion: .v1
             )
             let user = try await MemosAPIClient.shared.getCurrentUser()
 
-            // 保存远程账户
             let account = Account.remoteAccount(
                 displayName: user.displayNameResolved,
                 serverURL: normalizedServerURL,
-                apiVersion: selectedAPIVersion
+                apiVersion: .v1,
+                username: user.username
             )
             let savedAccount = AccountManager.shared.addAccount(account, accessToken: normalizedAccessToken)
             let resolvedAccount = LocalDatabase.shared.activateStore(for: savedAccount) ?? savedAccount
             AccountManager.shared.setActiveAccount(resolvedAccount)
 
-
+            appState.accountReauthNeeded = nil
             appState.serverURL = normalizedServerURL
             appState.accessToken = normalizedAccessToken
             appState.currentUser = user
             appState.isLoggedIn = true
             appState.saveCredentials()
+            appState.loadLocalCachedMemos()
         }
     }
 
     #if os(macOS)
-    private func chooseLocalDataFolderForNewStorage() {
-        chooseLocalDataFolder(
-            canCreateDirectories: true,
-            message: String(localized: "Choose a folder to store local account data.", comment: "Message for local data folder picker")
-        )
-    }
-
-    private func chooseExistingLocalDataFolder() {
-        chooseLocalDataFolder(
-            canCreateDirectories: false,
-            message: String(localized: "Choose an existing local data folder to restore or sync local data.", comment: "Message for choosing an existing local data folder")
-        )
-    }
-
-    private func chooseLocalDataFolder(canCreateDirectories: Bool, message: String) {
+    private func chooseLocalDataFolder() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = canCreateDirectories
+        panel.canCreateDirectories = true
         panel.prompt = String(localized: "Select", comment: "Confirm button for folder picker")
-        panel.message = message
+        panel.message = String(localized: "Choose a new or existing folder to store local account data.", comment: "Message for local data folder picker")
 
         if panel.runModal() == .OK, let url = panel.url {
             localDataDirectoryPath = url.path
         }
     }
     #endif
-
 }

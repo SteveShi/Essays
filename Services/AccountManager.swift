@@ -61,6 +61,9 @@ final class AccountManager {
                 if (preserved.dataDirectoryPath?.isEmpty ?? true) && !(acc.dataDirectoryPath?.isEmpty ?? true) {
                     preserved.dataDirectoryPath = acc.dataDirectoryPath
                 }
+                if (preserved.avatarPath?.isEmpty ?? true) && !(acc.avatarPath?.isEmpty ?? true) {
+                    preserved.avatarPath = acc.avatarPath
+                }
                 uniqueAccounts[existingIndex] = preserved
                 removedIDs.append(acc.id)
             } else {
@@ -102,6 +105,9 @@ final class AccountManager {
             if let dataDir = account.dataDirectoryPath, !dataDir.isEmpty {
                 existing.dataDirectoryPath = dataDir
             }
+            if let avatarPath = account.avatarPath, !avatarPath.isEmpty {
+                existing.avatarPath = avatarPath
+            }
             if let serverURL = account.serverURL, !serverURL.isEmpty {
                 existing.serverURL = serverURL
             }
@@ -139,6 +145,7 @@ final class AccountManager {
 
         // 从 Keychain 删除令牌
         try? KeychainManager.deleteToken(for: account.id)
+        cleanupAvatarFile(at: account.avatarPath)
     }
 
     func updateAccount(_ account: Account) {
@@ -182,10 +189,12 @@ final class AccountManager {
     /// 退出并删除当前活跃账户
     func signOutCurrentAccount() {
         if let id = activeAccountID {
+            let removed = accounts.first { $0.id == id }
             accounts.removeAll { $0.id == id }
             saveAccounts()
             // 从 Keychain 删除令牌
             try? KeychainManager.deleteToken(for: id)
+            cleanupAvatarFile(at: removed?.avatarPath)
         }
         activeAccountID = nil
         saveActiveID()
@@ -193,12 +202,30 @@ final class AccountManager {
 
     /// 清除所有账户数据
     func clearAllAccounts() {
+        let avatarPaths = accounts.compactMap(\.avatarPath)
         accounts = []
         activeAccountID = nil
         saveAccounts()
         saveActiveID()
         // 清除所有 Keychain 令牌
         try? KeychainManager.deleteAllTokens()
+        for path in avatarPaths {
+            cleanupAvatarFile(at: path)
+        }
+    }
+
+    private func cleanupAvatarFile(at path: String?) {
+        guard let path, !path.isEmpty else { return }
+        guard let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return
+        }
+        let avatarsRoot = appSupport
+            .appendingPathComponent("Essays", isDirectory: true)
+            .appendingPathComponent("Avatars", isDirectory: true)
+            .standardizedFileURL.path + "/"
+        let targetURL = URL(fileURLWithPath: path).standardizedFileURL
+        guard targetURL.path.hasPrefix(avatarsRoot) else { return }
+        try? FileManager.default.removeItem(at: targetURL)
     }
 }
 

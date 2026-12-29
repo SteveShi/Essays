@@ -65,19 +65,20 @@ struct MemoDetailView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: 0) {
-                    originalMemoCard
-                    commentsSection
-                }
+        ScrollView {
+            VStack(spacing: 0) {
+                originalMemoCard
+                Divider()
+                    .padding(.horizontal, 20)
+                commentsSection
             }
-            .background(LiquidGlassTheme.colors.background)
-            .onAppear {
-                loadComments()
-            }
+            .frame(maxWidth: LiquidGlassTheme.spacing.readingMaxWidth)
+            .frame(maxWidth: .infinity)
         }
-        .overlay(alignment: .bottom) {
+        .onAppear {
+            loadComments()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             commentInputView
         }
         .navigationTitle(String(localized: "Memo Details", comment: "Detail view title"))
@@ -99,17 +100,20 @@ struct MemoDetailView: View {
                     HStack {
                         Text(memo.createdAt, style: .date)
                             .font(LiquidGlassTheme.typography.caption)
-                            .foregroundColor(LiquidGlassTheme.colors.secondaryText)
+                            .monospacedDigit()
+                            .foregroundStyle(LiquidGlassTheme.colors.secondaryText)
                         Text(memo.createdAt, style: .time)
                             .font(LiquidGlassTheme.typography.caption)
-                            .foregroundColor(LiquidGlassTheme.colors.tertiaryText)
+                            .monospacedDigit()
+                            .foregroundStyle(LiquidGlassTheme.colors.tertiaryText)
                         
                         Spacer()
                         
                         if memo.pinned {
                             Image(systemName: "pin.fill")
-                                .font(.system(size: 12))
-                                .foregroundColor(LiquidGlassTheme.colors.accent)
+                                .font(LiquidGlassTheme.typography.caption)
+                                .foregroundStyle(LiquidGlassTheme.colors.warning)
+                                .accessibilityLabel(String(localized: "Pinned", comment: "Accessibility label for pinned icon"))
                         }
                     }
 
@@ -148,56 +152,46 @@ struct MemoDetailView: View {
                     .frame(maxWidth: .infinity, minHeight: 200)
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 18)
-                .fill(LiquidGlassTheme.colors.secondaryBackground.opacity(0.4))
-                .glassEffect()
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18)
-                        .stroke(LiquidGlassTheme.colors.border.opacity(0.2), lineWidth: 1)
-                )
-        )
+        .padding(.vertical, 8)
     }
 
     private var commentInputView: some View {
-        VStack(spacing: 0) {
-            Divider()
+        HStack(alignment: .bottom, spacing: 10) {
+            TextField(String(localized: "Write a comment...", comment: "Placeholder for comment input"), text: $commentText, axis: .vertical)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(LiquidGlassTheme.colors.tertiaryBackground)
+                )
+                .lineLimit(1...5)
+                .focused($isCommentFocused)
             
-            HStack(alignment: .bottom, spacing: 12) {
-                TextField(String(localized: "Write a comment...", comment: "Placeholder for comment input"), text: $commentText, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .padding(12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(LiquidGlassTheme.colors.secondaryBackground.opacity(0.5))
-                    )
-                    .lineLimit(1...5)
-                    .focused($isCommentFocused)
-                
-                Button {
-                    submitComment()
-                } label: {
-                    if isSubmitting {
-                        ProgressView()
-                            .scaleEffect(0.7)
-                            .frame(width: 24, height: 24)
-                    } else {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 28))
-                            .foregroundColor(commentText.isEmpty ? LiquidGlassTheme.colors.tertiaryText : LiquidGlassTheme.colors.accent)
-                    }
+            Button {
+                submitComment()
+            } label: {
+                if isSubmitting {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 28, height: 28)
+                } else {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(commentText.isEmpty ? LiquidGlassTheme.colors.tertiaryText : LiquidGlassTheme.colors.accent)
+                        .frame(minWidth: 32, minHeight: 32)
                 }
-                .buttonStyle(.plain)
-                .disabled(commentText.isEmpty || isSubmitting)
-                .padding(.bottom, 6)
             }
-            .padding(16)
-            .background(
-                LiquidGlassTheme.colors.background
-                    .opacity(0.9)
-                    .glassEffect()
-            )
+            .buttonStyle(.plain)
+            .disabled(commentText.isEmpty || isSubmitting)
+            .accessibilityLabel(String(localized: "Send Comment", comment: "Accessibility label for send comment button"))
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .adaptiveControlSurface(cornerRadius: 16)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+        .frame(maxWidth: LiquidGlassTheme.spacing.readingMaxWidth)
     }
 
     private func submitComment() {
@@ -682,7 +676,7 @@ extension MemoDetailView {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 24)
-        .padding(.bottom, 100)
+        .padding(.top, 20)
+        .padding(.bottom, 24)
     }
 }

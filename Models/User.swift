@@ -29,14 +29,14 @@ enum UserRole: String, Codable {
 }
 
 extension User {
-    static func localUser(displayName: String) -> User {
+    static func localUser(displayName: String, avatarUrl: String? = nil) -> User {
         User(
             name: "users/local-admin",
             role: .admin,
             username: "admin",
             email: nil,
             displayName: displayName,
-            avatarUrl: nil,
+            avatarUrl: avatarUrl,
             description: nil,
             state: "NORMAL",
             createTime: nil,

@@ -69,19 +69,18 @@ struct EssaysApp: App {
                 Button(String(localized: "Search", comment: "Menu command for search")) {
                     NotificationCenter.default.post(name: .focusSearch, object: nil)
                 }
-                .keyboardShortcut("f", modifiers: [.command, .option])
-            }
-            
-            CommandGroup(replacing: .sidebar) {
-                Button(String(localized: "Toggle Sidebar", comment: "Menu command to toggle sidebar")) {
-                    NotificationCenter.default.post(name: .toggleSidebar, object: nil)
-                }
-                .keyboardShortcut("s", modifiers: [.command, .control])
+                .keyboardShortcut("f", modifiers: .command)
             }
             
             CommandGroup(after: .appInfo) {
                 Button(String(localized: "Check for Updates...", comment: "Menu command to check for updates")) {
                     updaterViewModel.checkForUpdates()
+                }
+            }
+
+            CommandGroup(replacing: .help) {
+                Button(String(localized: "What's New in Essays", comment: "Help menu command for What's New")) {
+                    NotificationCenter.default.post(name: .showWhatsNew, object: nil)
                 }
             }
         }
@@ -220,6 +219,9 @@ class SceneDelegate: NSObject, UIWindowSceneDelegate {
 extension Notification.Name {
     static let createNewMemo = Notification.Name("createNewMemo")
     static let focusSearch = Notification.Name("focusSearch")
+    static let focusQuickCapture = Notification.Name("focusQuickCapture")
     static let toggleSidebar = Notification.Name("toggleSidebar")
+    static let toggleInspector = Notification.Name("toggleInspector")
     static let toggleQuickInput = Notification.Name("toggleQuickInput")
+    static let showWhatsNew = Notification.Name("showWhatsNew")
 }

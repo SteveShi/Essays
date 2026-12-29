@@ -178,4 +178,119 @@ struct APICompatibilityTests {
         #expect(commentMemo.parentName == "memos/top-123")
         #expect(commentMemo.isSystemCommentMemo)
     }
+
+    @Test("Security: Attachment ExternalLink Scheme & Path Sanitization")
+    func testAttachmentExternalLinkSanitization() {
+        let serverURL = "https://memos.example.com"
+
+        let fileAttachment = Attachment(
+            name: "attachments/1",
+            filename: "secret.txt",
+            type: "image/png",
+            size: 12,
+            externalLink: "file:///etc/passwd"
+        )
+        let fileURLs = fileAttachment.resolvedURLs(serverURL: serverURL)
+        #expect(fileURLs.allSatisfy { $0.scheme == "https" })
+        #expect(!fileURLs.contains { $0.absoluteString.contains("/etc/passwd") })
+
+        #expect(Attachment.sanitizedExternalLink("javascript:alert(1)") == nil)
+        #expect(Attachment.sanitizedExternalLink("data:image/png;base64,abc") == nil)
+        #expect(Attachment.sanitizedExternalLink("/files/../secret") == nil)
+        #expect(Attachment.sanitizedExternalLink("https://cdn.example.com/a.png") == "https://cdn.example.com/a.png")
+        #expect(Attachment.sanitizedExternalLink("/file/attachments/1") == "/file/attachments/1")
+    }
+
+    @Test("Security: ImageStorageHelper Same-Origin Enforcement")
+    func testImageStorageSameOriginCheck() {
+        #expect(ImageStorageHelper.isSameOrigin(URL(string: "https://memos.example.com/file/attachments/1")!, as: "https://memos.example.com"))
+        #expect(ImageStorageHelper.isSameOrigin(URL(string: "https://memos.example.com:443/file/attachments/1")!, as: "https://memos.example.com"))
+        #expect(ImageStorageHelper.isSameOrigin(URL(string: "http://127.0.0.1:5230/file/1")!, as: "http://127.0.0.1:5230"))
+
+        #expect(!ImageStorageHelper.isSameOrigin(URL(string: "https://attacker.example/pixel.png")!, as: "https://memos.example.com"))
+        #expect(!ImageStorageHelper.isSameOrigin(URL(string: "http://memos.example.com/file/1")!, as: "https://memos.example.com"))
+        #expect(!ImageStorageHelper.isSameOrigin(URL(string: "https://memos.example.com:8443/file/1")!, as: "https://memos.example.com"))
+    }
+
+    @Test("Security: DataTransfer Archive Sanitizes External Links")
+    func testDataTransferArchiveSanitization() throws {
+        let json = """
+        {
+          "formatVersion": 1,
+          "metadata": {
+            "exportedAt": "2026-12-29T00:00:00Z",
+            "appVersion": "2.9.4",
+            "accountID": "local"
+          },
+          "memos": [
+            {
+              "name": "memos/sec-1",
+              "numericID": "sec-1",
+              "content": "hello",
+              "createdAt": "2026-12-29T00:00:00Z",
+              "updatedAt": "2026-12-29T00:00:00Z",
+              "visibilityRaw": "PRIVATE",
+              "pinned": false,
+              "tags": [],
+              "stateRaw": "NORMAL",
+              "accountID": "local",
+              "isPendingSync": false,
+              "attachments": [
+                {
+                  "name": "attachments/1",
+                  "filename": "a.png",
+                  "type": "image/png",
+                  "size": 10,
+                  "externalLink": "file:///Users/victim/.ssh/id_rsa"
+                }
+              ],
+              "relations": []
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let archive = try decoder.decode(EssaysDataArchive.self, from: json)
+        let memo = archive.memos[0].makeMemo(accountID: "local")
+        #expect(memo.attachments.first?.externalLink == nil)
+    }
+
+    @Test("Memos 26.11.3 Stable: InstanceProfile AI Features & SuggestTags Decoding")
+    func testMemos26113StableAPICompatibility() throws {
+        let profileJSON = """
+        {
+            "version": "26.11.3",
+            "demo": false,
+            "instance_url": "https://memos.example.com",
+            "ai_features": {
+                "transcription": true,
+                "tag_suggestions": true
+            }
+        }
+        """.data(using: .utf8)!
+
+        let profile = try MemosAPIDecoder.shared.decode(MemosAPIV1.InstanceProfile.self, from: profileJSON)
+        #expect(profile.version == "26.11.3")
+        #expect(profile.instanceUrl == "https://memos.example.com")
+        #expect(profile.aiFeatures?.transcription == true)
+        #expect(profile.aiFeatures?.tagSuggestions == true)
+
+        let legacyProfileJSON = """
+        {
+            "version": "26.11.2"
+        }
+        """.data(using: .utf8)!
+        let legacyProfile = try MemosAPIDecoder.shared.decode(MemosAPIV1.InstanceProfile.self, from: legacyProfileJSON)
+        #expect(legacyProfile.aiFeatures == nil)
+
+        let suggestTagsJSON = """
+        {
+            "tags": ["swift", "architecture", "memos"]
+        }
+        """.data(using: .utf8)!
+        let suggestResp = try MemosAPIDecoder.shared.decode(MemosAPIV1.SuggestTagsResponse.self, from: suggestTagsJSON)
+        #expect(suggestResp.tags == ["swift", "architecture", "memos"])
+    }
 }

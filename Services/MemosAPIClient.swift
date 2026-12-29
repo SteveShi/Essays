@@ -7,15 +7,21 @@ class MemosAPIClient {
     static let shared = MemosAPIClient()
 
     private var strategy: (any MemosAPIProtocol)?
+    private var configGeneration: UInt64 = 0
     private(set) var serverURL: String = ""
     private(set) var accessToken: String = ""
 
     private init() {}
 
     func configure(serverURL: String, accessToken: String, apiVersion: MemosAPIVersion = .v1) {
+        configGeneration &+= 1
         self.serverURL = serverURL
         self.accessToken = accessToken
         self.strategy = MemosAPIV1(baseURL: serverURL, accessToken: accessToken)
+    }
+
+    private func isCurrentRequest(generation: UInt64, accountID: String) -> Bool {
+        generation == configGeneration && accountID == activeAccountID
     }
 
     private var activeStrategy: any MemosAPIProtocol {
@@ -43,9 +49,16 @@ class MemosAPIClient {
         return try await activeStrategy.checkServerStatus()
     }
 
+    func fetchInstanceProfile() async throws -> InstanceProfileDTO {
+        return try await activeStrategy.fetchInstanceProfile()
+    }
+
     func signIn(username: String, password: String) async throws -> User {
+        let requestGeneration = configGeneration
+        let requestAccountID = activeAccountID
         let result = try await activeStrategy.signIn(username: username, password: password)
-        if let token = result.accessToken, !token.isEmpty {
+        if isCurrentRequest(generation: requestGeneration, accountID: requestAccountID),
+           let token = result.accessToken, !token.isEmpty {
             self.accessToken = token
         }
         return result.user
@@ -57,12 +70,13 @@ class MemosAPIClient {
 
     func fetchMemos() async throws -> [Memo] {
         let strategy = try activeStrategy
+        let requestGeneration = configGeneration
         let requestAccountID = activeAccountID
         let memos = try await strategy.fetchMemos()
 
-        // If account switched while request was in flight, drop stale response
+        // If account or config switched while request was in flight, drop stale response
         // to avoid flashing memos from another account.
-        guard requestAccountID == activeAccountID else {
+        guard isCurrentRequest(generation: requestGeneration, accountID: requestAccountID) else {
             return LocalDatabase.shared.fetchMemos(forAccountID: activeAccountID)
         }
 
@@ -81,6 +95,8 @@ class MemosAPIClient {
         content: String, visibility: MemoVisibility? = nil, tags: [String]? = nil,
         pinned: Bool? = nil, attachmentNames: [String]? = nil, location: Location? = nil
     ) async throws -> Memo {
+        let requestGeneration = configGeneration
+        let requestAccountID = activeAccountID
         let memo = try await activeStrategy.createMemo(
             content: content,
             visibility: visibility,
@@ -89,6 +105,9 @@ class MemosAPIClient {
             attachmentNames: attachmentNames,
             location: location.map { LocationDTO(placeholder: $0.placeholder, latitude: $0.latitude, longitude: $0.longitude) }
         )
+        guard isCurrentRequest(generation: requestGeneration, accountID: requestAccountID) else {
+            return memo
+        }
         return persistLocally(memo)
     }
 
@@ -96,6 +115,8 @@ class MemosAPIClient {
         memoName: String, content: String, visibility: MemoVisibility? = nil,
         tags: [String]? = nil, pinned: Bool? = nil, attachmentNames: [String]? = nil, location: Location? = nil
     ) async throws -> Memo {
+        let requestGeneration = configGeneration
+        let requestAccountID = activeAccountID
         let memo = try await activeStrategy.updateMemo(
             memoName: memoName,
             content: content,
@@ -105,6 +126,9 @@ class MemosAPIClient {
             attachmentNames: attachmentNames,
             location: location.map { LocationDTO(placeholder: $0.placeholder, latitude: $0.latitude, longitude: $0.longitude) }
         )
+        guard isCurrentRequest(generation: requestGeneration, accountID: requestAccountID) else {
+            return memo
+        }
         return persistLocally(memo)
     }
 
@@ -113,17 +137,32 @@ class MemosAPIClient {
     }
 
     func togglePinMemo(pinned: Bool, memoName: String) async throws -> Memo {
+        let requestGeneration = configGeneration
+        let requestAccountID = activeAccountID
         let memo = try await activeStrategy.togglePinMemo(pinned: pinned, memoName: memoName)
+        guard isCurrentRequest(generation: requestGeneration, accountID: requestAccountID) else {
+            return memo
+        }
         return persistLocally(memo)
     }
 
     func archiveMemo(memoName: String) async throws -> Memo {
+        let requestGeneration = configGeneration
+        let requestAccountID = activeAccountID
         let memo = try await activeStrategy.archiveMemo(memoName: memoName)
+        guard isCurrentRequest(generation: requestGeneration, accountID: requestAccountID) else {
+            return memo
+        }
         return persistLocally(memo)
     }
 
     func unarchiveMemo(memoName: String) async throws -> Memo {
+        let requestGeneration = configGeneration
+        let requestAccountID = activeAccountID
         let memo = try await activeStrategy.unarchiveMemo(memoName: memoName)
+        guard isCurrentRequest(generation: requestGeneration, accountID: requestAccountID) else {
+            return memo
+        }
         return persistLocally(memo)
     }
 
@@ -131,10 +170,28 @@ class MemosAPIClient {
         return try await activeStrategy.uploadAttachment(data: data, filename: filename, mimeType: mimeType)
     }
 
+    func deleteAttachment(attachmentName: String) async throws {
+        try await activeStrategy.deleteAttachment(attachmentName: attachmentName)
+    }
+
+    func suggestTags(content: String, candidateTags: [String]) async throws -> [String] {
+        let requestGeneration = configGeneration
+        let requestAccountID = activeAccountID
+        let tags = try await activeStrategy.suggestTags(content: content, candidateTags: candidateTags)
+        guard isCurrentRequest(generation: requestGeneration, accountID: requestAccountID) else {
+            return []
+        }
+        return tags
+    }
+
 
     func fetchComments(parentId: String) async throws -> [Memo] {
+        let requestGeneration = configGeneration
         let requestAccountID = activeAccountID
         let comments = try await activeStrategy.fetchComments(parentId: parentId)
+        guard isCurrentRequest(generation: requestGeneration, accountID: requestAccountID) else {
+            return comments
+        }
         for comment in comments {
             comment.accountID = requestAccountID
         }
@@ -142,7 +199,12 @@ class MemosAPIClient {
     }
 
     func createComment(parentId: String, content: String, visibility: MemoVisibility = .private) async throws -> Memo {
+        let requestGeneration = configGeneration
+        let requestAccountID = activeAccountID
         let memo = try await activeStrategy.createComment(parentId: parentId, content: content, visibility: visibility)
+        guard isCurrentRequest(generation: requestGeneration, accountID: requestAccountID) else {
+            return memo
+        }
         return persistLocally(memo)
     }
 }

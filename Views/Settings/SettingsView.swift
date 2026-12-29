@@ -3,6 +3,8 @@ import SwiftUI
 import AppKit
 import KeyboardShortcuts
 import UniformTypeIdentifiers
+#else
+import PhotosUI
 #endif
 
 struct SettingsView: View {
@@ -12,11 +14,17 @@ struct SettingsView: View {
     @AppStorage("editorFontSize") private var editorFontSize: Double = 14
     @AppStorage("autoSave") private var autoSave = true
     @AppStorage("theme") private var theme = "system"
-    @AppStorage("enableAIFeatures") private var enableAIFeatures = true
-    @AppStorage("targetTranslationLanguage") private var targetTranslationLanguage = "auto"
     @State private var replaceExistingOnImport = true
     @State private var dataTransferStatus: String?
     @State private var isDataTransferRunning = false
+    @State private var showSignOutConfirmation = false
+    @State private var showAddAccountSheet = false
+    @State private var accountPendingDeletion: Account?
+    @State private var localNicknameInput: String = ""
+    @State private var localProfileStatus: String?
+    #if os(iOS)
+    @State private var selectedLocalAvatarItem: PhotosPickerItem?
+    #endif
     #if os(macOS)
     @State private var updaterViewModel = UpdaterViewModel.shared
     #endif
@@ -29,6 +37,7 @@ struct SettingsView: View {
     #endif
     
     var body: some View {
+        #if os(macOS)
         TabView {
             generalTab
                 .tabItem {
@@ -40,186 +49,174 @@ struct SettingsView: View {
                     Label(String(localized: "Editor", comment: "Settings tab label"), systemImage: "textformat")
                 }
             
-            aiTab
-                .tabItem {
-                    Label(String(localized: "AI", comment: "Settings tab label"), systemImage: "sparkles")
-                }
-            
             accountTab
                 .tabItem {
                     Label(String(localized: "Account", comment: "Settings tab label"), systemImage: "person.circle")
                 }
-            
         }
-        #if os(macOS)
-        .frame(width: 550, height: 450)
+        .frame(width: 560, height: 460)
+        #else
+        Form {
+            generalSections
+            editorSections
+            accountSections
+        }
+        .navigationTitle(String(localized: "Settings", comment: "Settings navigation title"))
         #endif
     }
-    
+
     private var generalTab: some View {
         Form {
-            Section {
-                Picker(String(localized: "Appearance", comment: "Theme picker label"), selection: $theme) {
-                    Text(String(localized: "System", comment: "System theme option")).tag("system")
-                    Text(String(localized: "Light", comment: "Light theme option")).tag("light")
-                    Text(String(localized: "Dark", comment: "Dark theme option")).tag("dark")
-                }
-                #if os(macOS)
-                .pickerStyle(.radioGroup)
-                #else
-                .pickerStyle(.segmented)
-                #endif
-            } header: {
-                Text(String(localized: "Theme", comment: "Theme section header"))
-                    .font(LiquidGlassTheme.typography.headline)
-            }
-            
-            #if os(macOS)
-            Section {
-                KeyboardShortcuts.Recorder(String(localized: "Quick Input Shortcut", comment: "Shortcut picker label"), name: .toggleQuickInput)
-            } header: {
-                Text(String(localized: "Shortcuts", comment: "Shortcuts section header"))
-                    .font(LiquidGlassTheme.typography.headline)
-            }
-            #endif
-            
-            Section {
-                LabeledContent(String(localized: "Network Status", comment: "Network status label"))
-                {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(!appState.isConnected ? Color.red : (appState.isServerReachable ? Color.green : Color.orange))
-                            .frame(width: 8, height: 8)
-                        Text(
-                            !appState.isConnected
-                                ? String(localized: "Offline", comment: "Network status: Offline")
-                                : (appState.isServerReachable
-                                    ? String(localized: "Online", comment: "Network status: Online")
-                                    : String(localized: "Server Offline", comment: "Network status: Server unreachable"))
-                        )
-                        .foregroundColor(.secondary)
-                    }
-                    .onTapGesture {
-                        appState.checkServerReachability()
-                    }
-                }
-                
-                if let error = appState.lastConnectionError {
-                    Text(error)
-                        .font(.caption2)
-                        .foregroundColor(.red)
-                        .padding(.leading, 4)
-                }
-
-                Toggle(String(localized: "Auto-save drafts", comment: "Toggle for auto-save"), isOn: $autoSave)
-                #if os(macOS)
-                Toggle(
-                    String(localized: "Automatically check for updates", comment: "Toggle for Sparkle automatic update checks"),
-                    isOn: Binding(
-                        get: { updaterViewModel.automaticallyChecksForUpdates },
-                        set: { updaterViewModel.automaticallyChecksForUpdates = $0 }
-                    )
-                )
-                #endif
-            } header: {
-                Text(String(localized: "Behavior", comment: "Behavior section header"))
-                    .font(LiquidGlassTheme.typography.headline)
-            }
+            generalSections
         }
         .formStyle(.grouped)
         .padding()
+    }
+
+    @ViewBuilder
+    private var generalSections: some View {
+        Section {
+            Picker(String(localized: "Appearance", comment: "Theme picker label"), selection: $theme) {
+                Text(String(localized: "System", comment: "System theme option")).tag("system")
+                Text(String(localized: "Light", comment: "Light theme option")).tag("light")
+                Text(String(localized: "Dark", comment: "Dark theme option")).tag("dark")
+            }
+            #if os(macOS)
+            .pickerStyle(.radioGroup)
+            #else
+            .pickerStyle(.segmented)
+            #endif
+        } header: {
+            Text(String(localized: "Theme", comment: "Theme section header"))
+        }
+        
+        #if os(macOS)
+        Section {
+            KeyboardShortcuts.Recorder(String(localized: "Quick Input Shortcut", comment: "Shortcut picker label"), name: .toggleQuickInput)
+        } header: {
+            Text(String(localized: "Shortcuts", comment: "Shortcuts section header"))
+        }
+        #endif
+        
+        Section {
+            LabeledContent(String(localized: "Network Status", comment: "Network status label")) {
+                Button {
+                    appState.checkServerReachability()
+                } label: {
+                    let statusDisplay: (text: String, icon: String, color: Color) = {
+                        switch appState.connectionState {
+                        case .local:
+                            return (String(localized: "Local Mode", comment: "Status label for local server mode"), "internaldrive.fill", .green)
+                        case .checking:
+                            return (String(localized: "Checking…", comment: "Network status: Checking connection"), "arrow.triangle.2.circlepath", .secondary)
+                        case .online:
+                            return (String(localized: "Online", comment: "Network status: Online"), "checkmark.circle.fill", .green)
+                        case .authExpired:
+                            return (String(localized: "Auth Expired", comment: "Network status: Authentication expired or invalid"), "exclamationmark.shield.fill", .red)
+                        case .serverError:
+                            return (String(localized: "Server Error", comment: "Network status: Server returned an error"), "exclamationmark.triangle.fill", .orange)
+                        case .serverOffline:
+                            return (String(localized: "Server Offline", comment: "Network status: Server unreachable"), "icloud.slash", .orange)
+                        case .offline:
+                            return (String(localized: "Offline", comment: "Network status: Offline"), "wifi.slash", .secondary)
+                        }
+                    }()
+                    Label(statusDisplay.text, systemImage: statusDisplay.icon)
+                        .foregroundStyle(statusDisplay.color)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(String(localized: "Recheck server connectivity", comment: "Accessibility hint for network status"))
+            }
+            
+            if let error = appState.lastConnectionError {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            Toggle(String(localized: "Auto-save drafts", comment: "Toggle for auto-save"), isOn: $autoSave)
+            #if os(macOS)
+            Toggle(
+                String(localized: "Automatically check for updates", comment: "Toggle for Sparkle automatic update checks"),
+                isOn: Binding(
+                    get: { updaterViewModel.automaticallyChecksForUpdates },
+                    set: { updaterViewModel.automaticallyChecksForUpdates = $0 }
+                )
+            )
+            #endif
+        } header: {
+            Text(String(localized: "Behavior", comment: "Behavior section header"))
+        }
     }
     
     private var editorTab: some View {
         Form {
-            Section {
-                Slider(value: $editorFontSize, in: 10...24, step: 1) {
-                    HStack {
-                        Text(String(localized: "Font Size", comment: "Font size slider label"))
-                        Spacer()
-                        Text(
-                            String(
-                                localized: "\(Int(editorFontSize)) pt",
-                                comment: "Font size value with points unit"))
-                            .foregroundColor(LiquidGlassTheme.colors.secondaryText)
-                    }
-                }
-                
-            } header: {
-                Text(String(localized: "Editor Settings", comment: "Editor settings section header"))
-                    .font(LiquidGlassTheme.typography.headline)
-            }
-            
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(String(localized: "Markdown Support", comment: "Markdown support title"))
-                        .font(LiquidGlassTheme.typography.subheadline)
-                        .foregroundColor(LiquidGlassTheme.colors.secondaryText)
-                    
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(String(localized: "• Headers (# to ######)", comment: "Markdown header help"))
-                        Text(String(localized: "• Bold (**text**) and Italic (*text*)", comment: "Markdown style help"))
-                        Text(String(localized: "• Links ([text](url))", comment: "Markdown link help"))
-                        Text(String(localized: "• Code (`code`) and Code Blocks (```)", comment: "Markdown code help"))
-                        Text(String(localized: "• Tags (#tag)", comment: "Markdown tag help"))
-                    }
-                    .font(LiquidGlassTheme.typography.footnote)
-                    .foregroundColor(LiquidGlassTheme.colors.tertiaryText)
-                }
-            } header: {
-                Text(String(localized: "Formatting", comment: "Formatting section header"))
-                    .font(LiquidGlassTheme.typography.headline)
-            }
+            editorSections
         }
         .formStyle(.grouped)
         .padding()
     }
-    
-    private var aiTab: some View {
-        Form {
-            Section {
-                Toggle(String(localized: "Enable AI Features", comment: "Toggle for AI features"), isOn: $enableAIFeatures)
-                Text(String(localized: "AI features use Apple Intelligence on-device processing and will not send any data to the cloud.", comment: "AI privacy disclaimer"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            } header: {
-                Label(String(localized: "Apple Intelligence", comment: "Apple Intelligence header"), systemImage: "apple.intelligence")
-                    .font(LiquidGlassTheme.typography.headline)
-            }
-            
-            Section {
-                Picker(String(localized: "Target Translation Language", comment: "Translation language picker label"), selection: $targetTranslationLanguage) {
-                    Text(String(localized: "Auto-detect", comment: "Auto-detect language")).tag("auto")
-                    Text(String(localized: "English", comment: "Language option English")).tag("en")
-                    Text(String(localized: "简体中文", comment: "Language option Simplified Chinese"))
-                        .tag("zh-Hans")
-                    Text(String(localized: "繁體中文", comment: "Language option Traditional Chinese"))
-                        .tag("zh-Hant")
-                    Text(String(localized: "日本語", comment: "Language option Japanese")).tag("ja")
-                    Text(String(localized: "Español", comment: "Language option Spanish")).tag("es")
-                    Text(String(localized: "Français", comment: "Language option French")).tag("fr")
+
+    @ViewBuilder
+    private var editorSections: some View {
+        Section {
+            Slider(value: $editorFontSize, in: 10...24, step: 1) {
+                HStack {
+                    Text(String(localized: "Font Size", comment: "Font size slider label"))
+                    Spacer()
+                    Text(
+                        String(
+                            localized: "\(Int(editorFontSize)) pt",
+                            comment: "Font size value with points unit"))
+                        .monospacedDigit()
+                        .foregroundStyle(LiquidGlassTheme.colors.secondaryText)
                 }
-            } header: {
-                Label(String(localized: "Translation", comment: "Translation header"), systemImage: "globe")
             }
+        } header: {
+            Text(String(localized: "Editor Settings", comment: "Editor settings section header"))
         }
-        .formStyle(.grouped)
-        .padding()
+        
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(String(localized: "Markdown Support", comment: "Markdown support title"))
+                    .font(LiquidGlassTheme.typography.subheadline)
+                    .foregroundStyle(LiquidGlassTheme.colors.secondaryText)
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(localized: "• Headers (# to ######)", comment: "Markdown header help"))
+                    Text(String(localized: "• Bold (**text**) and Italic (*text*)", comment: "Markdown style help"))
+                    Text(String(localized: "• Links ([text](url))", comment: "Markdown link help"))
+                    Text(String(localized: "• Code (`code`) and Code Blocks (```)", comment: "Markdown code help"))
+                    Text(String(localized: "• Tags (#tag)", comment: "Markdown tag help"))
+                }
+                .font(LiquidGlassTheme.typography.footnote)
+                .foregroundStyle(LiquidGlassTheme.colors.tertiaryText)
+            }
+        } header: {
+            Text(String(localized: "Formatting", comment: "Formatting section header"))
+        }
     }
     
     private var accountTab: some View {
         Form {
+            accountSections
+        }
+        .formStyle(.grouped)
+        .padding()
+    }
+
+    @ViewBuilder
+    private var accountSections: some View {
             Section {
                 if let user = appState.currentUser {
                     HStack(spacing: 16) {
-                        Circle()
-                            .fill(appState.isLocalMode ? Color.green.gradient : LiquidGlassTheme.colors.accent.gradient)
-                            .frame(width: 48, height: 48)
-                            .overlay(
-                                Text(user.displayNameResolved.prefix(1).uppercased())
-                                    .font(.system(size: 20, weight: .semibold, design: .default))
-                                    .foregroundColor(.white)
-                            )
+                        AccountAvatarView(
+                            displayName: user.displayNameResolved,
+                            avatarPath: appState.activeAccount?.avatarPath ?? user.avatarUrl,
+                            isLocalMode: appState.isLocalMode,
+                            size: 48,
+                            revision: appState.avatarRevision
+                        )
                         
                         VStack(alignment: .leading, spacing: 4) {
                             Text(user.displayNameResolved)
@@ -228,19 +225,106 @@ struct SettingsView: View {
                             if appState.isLocalMode {
                                 Text(String(localized: "Local Mode", comment: "Account mode label in settings"))
                                     .font(LiquidGlassTheme.typography.subheadline)
-                                    .foregroundColor(.green)
+                                    .foregroundStyle(.green)
                             } else {
                                 Text(user.email ?? user.username)
                                     .font(LiquidGlassTheme.typography.subheadline)
-                                    .foregroundColor(LiquidGlassTheme.colors.secondaryText)
+                                    .foregroundStyle(LiquidGlassTheme.colors.secondaryText)
                             }
+                        }
+                    }
+
+                    if appState.isLocalMode {
+                        HStack(spacing: 10) {
+                            TextField(
+                                String(localized: "Nickname", comment: "Label for local account nickname"),
+                                text: $localNicknameInput
+                            )
+                            .onSubmit {
+                                saveLocalNickname()
+                            }
+
+                            Button(String(localized: "Save", comment: "Save button text")) {
+                                saveLocalNickname()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(
+                                localNicknameInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    || localNicknameInput.trimmingCharacters(in: .whitespacesAndNewlines) == user.displayNameResolved
+                            )
+                        }
+
+                        HStack(spacing: 10) {
+                            #if os(macOS)
+                            Button {
+                                pickLocalAvatarOnMac()
+                            } label: {
+                                Label(
+                                    String(localized: "Change Avatar…", comment: "Button to pick local account avatar"),
+                                    systemImage: "photo"
+                                )
+                            }
+                            .buttonStyle(.bordered)
+                            #else
+                            PhotosPicker(selection: $selectedLocalAvatarItem, matching: .images) {
+                                Label(
+                                    String(localized: "Change Avatar…", comment: "Button to pick local account avatar"),
+                                    systemImage: "photo"
+                                )
+                            }
+                            .buttonStyle(.bordered)
+                            #endif
+
+                            if !(appState.activeAccount?.avatarPath?.isEmpty ?? true) {
+                                Button(role: .destructive) {
+                                    appState.removeLocalAccountAvatar()
+                                    localProfileStatus = String(localized: "Avatar removed.", comment: "Status after removing custom avatar")
+                                } label: {
+                                    Label(
+                                        String(localized: "Remove Avatar", comment: "Button to remove custom avatar"),
+                                        systemImage: "trash"
+                                    )
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+
+                        if let localProfileStatus {
+                            Text(localProfileStatus)
+                                .font(LiquidGlassTheme.typography.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
                 }
             } header: {
                 Text(String(localized: "Profile", comment: "Profile section header"))
-                    .font(LiquidGlassTheme.typography.headline)
             }
+            .onAppear {
+                localNicknameInput = appState.activeAccount?.displayName
+                    ?? appState.currentUser?.displayNameResolved
+                    ?? ""
+            }
+            .onChange(of: appState.currentUser?.displayNameResolved) { _, newValue in
+                if let newValue {
+                    localNicknameInput = newValue
+                }
+            }
+            #if os(iOS)
+            .onChange(of: selectedLocalAvatarItem) { _, newItem in
+                guard let newItem else { return }
+                Task {
+                    do {
+                        if let data = try await newItem.loadTransferable(type: Data.self) {
+                            try appState.updateLocalAccountAvatar(imageData: data)
+                            localProfileStatus = String(localized: "Avatar updated.", comment: "Status after updating local account avatar")
+                        }
+                    } catch {
+                        localProfileStatus = error.localizedDescription
+                    }
+                }
+            }
+            #endif
             
             Section {
                 LabeledContent(
@@ -259,6 +343,21 @@ struct SettingsView: View {
                     }
                 } else {
                     LabeledContent(String(localized: "Server", comment: "Server info label"), value: appState.serverURL)
+                    if let serverVersion = appState.serverVersion, !serverVersion.isEmpty {
+                        LabeledContent(String(localized: "Server Version", comment: "Server version info label"), value: serverVersion)
+                    }
+                    LabeledContent(
+                        String(localized: "AI Tag Suggestions", comment: "Server AI tag suggestions capability label"),
+                        value: appState.supportsAITagSuggestions
+                            ? String(localized: "Available", comment: "Capability available")
+                            : String(localized: "Unavailable", comment: "Capability unavailable")
+                    )
+                    LabeledContent(
+                        String(localized: "AI Transcription", comment: "Server AI transcription capability label"),
+                        value: appState.supportsAITranscription
+                            ? String(localized: "Available", comment: "Capability available")
+                            : String(localized: "Unavailable", comment: "Capability unavailable")
+                    )
                 }
                 
                 LabeledContent(
@@ -341,6 +440,19 @@ struct SettingsView: View {
                     .disabled(isDataTransferRunning)
                 }
 
+                Button {
+                    Task {
+                        await ImageStorageHelper.shared.clearCache()
+                        dataTransferStatus = String(localized: "Cached images cleared.", comment: "Status after clearing image cache")
+                    }
+                } label: {
+                    Label(
+                        String(localized: "Clear Image Cache", comment: "Button to clear cached attachment images"),
+                        systemImage: "trash"
+                    )
+                }
+                .disabled(isDataTransferRunning)
+
                 if let dataTransferStatus {
                     Text(dataTransferStatus)
                         .font(.caption)
@@ -354,30 +466,116 @@ struct SettingsView: View {
                 Text(String(localized: "Archives include text, images, references, comments, locations, tags, visibility, and archive state.", comment: "Data transfer archive contents footer"))
             }
             
-            // 已保存的账户列表
-            if AccountManager.shared.accounts.count > 1 {
-                Section {
-                    ForEach(AccountManager.shared.accounts) { account in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+            // 已保存的账户列表（支持切换、直接删除与新增）
+            Section {
+                ForEach(AccountManager.shared.accounts) { account in
+                    let isActive = account.id == AccountManager.shared.activeAccountID
+                    let isHealthy = appState.hasValidCredentials(for: account)
+                    HStack(spacing: 10) {
+                        AccountAvatarView(
+                            displayName: account.displayName,
+                            avatarPath: account.avatarPath,
+                            isLocalMode: account.mode == .local,
+                            size: 28,
+                            revision: appState.avatarRevision
+                        )
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
                                 Text(account.displayName)
                                     .font(LiquidGlassTheme.typography.body)
-                                Text(account.mode == .local
-                                     ? String(localized: "Local", comment: "Account type local")
-                                     : (account.serverURL ?? ""))
-                                    .font(LiquidGlassTheme.typography.caption)
-                                    .foregroundColor(LiquidGlassTheme.colors.secondaryText)
+                                    .lineLimit(1)
+
+                                if isActive {
+                                    Text(String(localized: "Active", comment: "Badge for current active account"))
+                                        .font(LiquidGlassTheme.typography.caption2.weight(.medium))
+                                        .foregroundStyle(.green)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 1)
+                                        .background(Capsule().fill(Color.green.opacity(0.14)))
+                                } else if !isHealthy {
+                                    Text(String(localized: "Needs Sign-In", comment: "Badge when remote account token is missing"))
+                                        .font(LiquidGlassTheme.typography.caption2.weight(.medium))
+                                        .foregroundStyle(.orange)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 1)
+                                        .background(Capsule().fill(Color.orange.opacity(0.14)))
+                                }
                             }
-                            Spacer()
-                            if account.id == AccountManager.shared.activeAccountID {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundColor(.green)
-                            }
+
+                            Text(
+                                account.mode == .local
+                                    ? String(localized: "Local Mode", comment: "Account mode label")
+                                    : (account.serverURL ?? "")
+                            )
+                            .font(LiquidGlassTheme.typography.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                         }
+
+                        Spacer(minLength: 8)
+
+                        if !isActive {
+                            Button(String(localized: "Switch", comment: "Button to switch to a saved account")) {
+                                appState.switchToAccount(account)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+
+                        Button(role: .destructive) {
+                            accountPendingDeletion = account
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(LiquidGlassTheme.typography.caption)
+                                .frame(minWidth: 24, minHeight: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.red)
+                        .help(String(localized: "Delete Account", comment: "Tooltip for delete account button"))
+                        .accessibilityLabel(String(localized: "Delete Account", comment: "Accessibility label for delete account button"))
                     }
-                } header: {
-                    Text(String(localized: "Saved Accounts", comment: "Saved accounts section header"))
-                        .font(LiquidGlassTheme.typography.headline)
+                }
+
+                Button {
+                    showAddAccountSheet = true
+                } label: {
+                    Label(String(localized: "Add Account", comment: "Menu item for adding account"), systemImage: "person.badge.plus")
+                }
+            } header: {
+                Text(String(localized: "Saved Accounts", comment: "Saved accounts section header"))
+            }
+            .sheet(isPresented: $showAddAccountSheet) {
+                LoginView()
+                    .environment(appState)
+            }
+            .confirmationDialog(
+                String(localized: "Delete Account?", comment: "Confirmation title for deleting a saved account"),
+                isPresented: Binding(
+                    get: { accountPendingDeletion != nil },
+                    set: { if !$0 { accountPendingDeletion = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let target = accountPendingDeletion {
+                    Button(String(localized: "Delete", comment: "Confirm delete account action"), role: .destructive) {
+                        appState.removeAccount(target)
+                        accountPendingDeletion = nil
+                    }
+                }
+                Button(String(localized: "Cancel", comment: "Cancel button"), role: .cancel) {
+                    accountPendingDeletion = nil
+                }
+            } message: {
+                if let target = accountPendingDeletion {
+                    Text(
+                        String(
+                            localized: "Remove \"\(target.displayName)\" and its saved credentials from this device?",
+                            comment: "Confirmation message for deleting a saved account"
+                        )
+                    )
                 }
             }
             
@@ -385,19 +583,27 @@ struct SettingsView: View {
                 HStack {
                     Spacer()
 
-                    Button(String(localized: "Sign Out", comment: "Sign out button text")) {
-                        appState.clearCredentials()
-                        dismiss()
+                    Button(String(localized: "Sign Out", comment: "Sign out button text"), role: .destructive) {
+                        showSignOutConfirmation = true
                     }
                     .buttonStyle(.bordered)
-                    .foregroundColor(LiquidGlassTheme.colors.error)
 
                     Spacer()
                 }
             }
-        }
-        .formStyle(.grouped)
-        .padding()
+            .confirmationDialog(
+                String(localized: "Sign Out of Current Account?", comment: "Sign out confirmation title"),
+                isPresented: $showSignOutConfirmation,
+                titleVisibility: .visible
+            ) {
+                Button(String(localized: "Sign Out", comment: "Confirm sign out action"), role: .destructive) {
+                    appState.clearCredentials()
+                    dismiss()
+                }
+                Button(String(localized: "Cancel", comment: "Cancel button"), role: .cancel) {}
+            } message: {
+                Text(String(localized: "Local cached images will be cleared. You can sign in again at any time.", comment: "Sign out confirmation message"))
+            }
         #if os(iOS)
         .fileExporter(
             isPresented: $showExportPicker,
@@ -563,6 +769,36 @@ struct SettingsView: View {
         showImportPicker = true
         #endif
     }
+
+    private func saveLocalNickname() {
+        do {
+            try appState.updateLocalAccountNickname(localNicknameInput)
+            localProfileStatus = String(localized: "Nickname updated.", comment: "Status after updating local account nickname")
+        } catch {
+            localProfileStatus = error.localizedDescription
+        }
+    }
+
+    #if os(macOS)
+    private func pickLocalAvatarOnMac() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        panel.prompt = String(localized: "Choose", comment: "Confirm button for avatar image picker")
+        panel.message = String(localized: "Choose an image for your local account avatar.", comment: "Message for avatar picker panel")
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try Data(contentsOf: url)
+            try appState.updateLocalAccountAvatar(imageData: data)
+            localProfileStatus = String(localized: "Avatar updated.", comment: "Status after updating local account avatar")
+        } catch {
+            localProfileStatus = error.localizedDescription
+        }
+    }
+    #endif
 
     private func chooseActiveLocalDataFolder() {
         #if os(macOS)

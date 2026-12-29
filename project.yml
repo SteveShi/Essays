@@ -9,8 +9,8 @@ options:
   defaultConfig: Release
 settings:
   base:
-    MARKETING_VERSION: 2.9.4
-    CURRENT_PROJECT_VERSION: 38
+    MARKETING_VERSION: 3.0.0
+    CURRENT_PROJECT_VERSION: 39
 
 
 configs:
@@ -130,7 +130,7 @@ targets:
 packages:
   MarkdownView:
     url: https://github.com/mudkipme/MarkdownView
-    branch: main
+    revision: 773d3f557cf171ef1ce5f364b0c8d5c24a10518c
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts
     from: 2.0.0

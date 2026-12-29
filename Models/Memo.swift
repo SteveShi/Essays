@@ -285,12 +285,35 @@ final class Attachment: Identifiable {
         return Data(base64Encoded: raw, options: [.ignoreUnknownCharacters])
     }
 
+    static func sanitizedExternalLink(_ link: String?) -> String? {
+        guard let trimmed = link?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty,
+              let url = URL(string: trimmed) else {
+            return nil
+        }
+
+        if let scheme = url.scheme?.lowercased() {
+            guard scheme == "http" || scheme == "https" else {
+                return nil
+            }
+            guard let host = url.host, !host.isEmpty else {
+                return nil
+            }
+        }
+
+        if trimmed.split(separator: "/").contains("..") {
+            return nil
+        }
+
+        return trimmed
+    }
+
     func resolvedURLs(serverURL: String) -> [URL] {
         let normalizedBaseURL = serverURL.trimmingCharacters(in: .whitespaces).trimmingCharacters(
             in: CharacterSet(charactersIn: "/"))
         var candidates: [URL] = []
 
-        if let link = externalLink?.trimmingCharacters(in: .whitespaces), !link.isEmpty {
+        if let link = Self.sanitizedExternalLink(externalLink) {
             if let absoluteURL = URL(string: link), absoluteURL.scheme != nil {
                 candidates.append(absoluteURL)
             } else if !normalizedBaseURL.isEmpty {

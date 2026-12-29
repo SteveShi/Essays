@@ -6,123 +6,96 @@ struct LiquidGlassTheme {
     static let typography = ThemeTypography()
     static let spacing = ThemeSpacing()
     static let animation = ThemeAnimation()
-    static let glass = GlassEffect()
 }
 
 struct ThemeColors {
-    let background = Color.clear // Window background is automatically handled by the system
+    let background = Color.clear
     #if os(macOS)
-    let secondaryBackground = Color(nsColor: .controlBackgroundColor).opacity(0.8)
-    let tertiaryBackground = Color(nsColor: .underPageBackgroundColor).opacity(0.6)
-    let text = Color(nsColor: .textColor)
+    let windowBackground = Color(nsColor: .windowBackgroundColor)
+    let secondaryBackground = Color(nsColor: .controlBackgroundColor)
+    let tertiaryBackground = Color(nsColor: .underPageBackgroundColor)
+    let text = Color(nsColor: .labelColor)
     let secondaryText = Color(nsColor: .secondaryLabelColor)
     let tertiaryText = Color(nsColor: .tertiaryLabelColor)
-    let separator = Color(nsColor: .separatorColor).opacity(0.5)
-    let border = Color(nsColor: .gridColor).opacity(0.5)
+    let separator = Color(nsColor: .separatorColor)
+    let border = Color(nsColor: .separatorColor)
+    let sidebarBackground = Color(nsColor: .windowBackgroundColor)
     #else
-    let secondaryBackground = Color(.secondarySystemBackground).opacity(0.8)
-    let tertiaryBackground = Color(.tertiarySystemBackground).opacity(0.6)
+    let windowBackground = Color(.systemGroupedBackground)
+    let secondaryBackground = Color(.secondarySystemGroupedBackground)
+    let tertiaryBackground = Color(.tertiarySystemGroupedBackground)
     let text = Color.primary
     let secondaryText = Color.secondary
-    let tertiaryText = Color.secondary.opacity(0.8)
-    let separator = Color(.separator).opacity(0.5)
-    let border = Color(.opaqueSeparator).opacity(0.5)
+    let tertiaryText = Color(.tertiaryLabel)
+    let separator = Color(.separator)
+    let border = Color(.separator)
+    let sidebarBackground = Color(.systemGroupedBackground)
     #endif
-    
+
     let accent = Color.accentColor
-    let accentHover = Color.accentColor.opacity(0.8)
-    
+    let accentHover = Color.accentColor.opacity(0.85)
+
     let success = Color.green
     let warning = Color.orange
     let error = Color.red
     let info = Color.blue
-    
-    let tagBackground = Color.accentColor.opacity(0.15)
-    let tagText = Color.accentColor
-    
-    let pinnedBackground = Color.yellow.opacity(0.1)
-    let pinnedBorder = Color.yellow.opacity(0.3)
-    
-    let glassBackground = Color.white.opacity(0.08)
-    let glassBorder = Color.white.opacity(0.12)
-    
-    #if os(macOS)
-    let sidebarBackground = Color(nsColor: .windowBackgroundColor).opacity(0.85) // Lighter sidebar
-    #else
-    let sidebarBackground = Color(.systemBackground).opacity(0.85)
-    #endif
-    
-    let cardBackground = Color.clear // Replaced with semantic colors in modifiers
 
-    func cardFill(isHovered: Bool, colorScheme: ColorScheme) -> Color {
+    let tagBackground = Color.accentColor.opacity(0.14)
+    let tagText = Color.accentColor
+
+    let pinnedBackground = Color.orange.opacity(0.12)
+    let pinnedBorder = Color.orange.opacity(0.35)
+
+    let hoverOverlay = Color.primary.opacity(0.05)
+    let pressedOverlay = Color.primary.opacity(0.09)
+
+    func cardFill(
+        isHovered: Bool,
+        isSelected: Bool = false,
+        colorScheme: ColorScheme,
+        reduceTransparency: Bool = false
+    ) -> Color {
+        if isSelected {
+            return Color.accentColor.opacity(reduceTransparency ? 0.18 : 0.12)
+        }
+        #if os(macOS)
+        if reduceTransparency {
+            return Color(nsColor: .controlBackgroundColor)
+        }
         switch colorScheme {
         case .dark:
-            return isHovered ? Color.white.opacity(0.12) : Color.white.opacity(0.06)
+            return isHovered
+                ? Color(nsColor: .controlBackgroundColor)
+                : Color(nsColor: .controlBackgroundColor).opacity(0.82)
         case .light:
-            return isHovered ? Color.white.opacity(0.9) : Color.white.opacity(0.6) // Much brighter in light mode
+            return isHovered
+                ? Color(nsColor: .textBackgroundColor)
+                : Color(nsColor: .controlBackgroundColor)
         @unknown default:
-            #if os(macOS)
             return Color(nsColor: .controlBackgroundColor)
-            #else
-            return Color(.secondarySystemBackground)
-            #endif
         }
-    }
-    
-    let hoverOverlay = Color.white.opacity(0.05)
-    let pressedOverlay = Color.white.opacity(0.08)
-    
-    func gradient(for scheme: ColorScheme) -> LinearGradient {
-        switch scheme {
-        case .dark:
-            return LinearGradient(
-                colors: [
-                    Color.black.opacity(0.3),
-                    Color.black.opacity(0.1),
-                    Color.black.opacity(0.2)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        case .light:
-            return LinearGradient(
-                colors: [
-                    Color.white.opacity(0.5),
-                    Color.white.opacity(0.3),
-                    Color.white.opacity(0.4)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        @unknown default:
-            return LinearGradient(
-                colors: [
-                    Color.white.opacity(0.5),
-                    Color.white.opacity(0.3),
-                    Color.white.opacity(0.4)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
+        #else
+        return Color(.secondarySystemGroupedBackground)
+        #endif
     }
 }
 
+/// Semantic Dynamic Type typography scale conforming to Apple HIG.
 struct ThemeTypography {
-    let largeTitle = Font.system(size: 28, weight: .semibold, design: .default)
-    let title = Font.system(size: 20, weight: .semibold, design: .default)
-    let title2 = Font.system(size: 17, weight: .semibold, design: .default)
-    let title3 = Font.system(size: 15, weight: .semibold, design: .default)
-    let headline = Font.system(size: 14, weight: .semibold, design: .default)
-    let body = Font.system(size: 14, weight: .regular, design: .default)
-    let callout = Font.system(size: 13, weight: .regular, design: .default)
-    let subheadline = Font.system(size: 12, weight: .regular, design: .default)
-    let footnote = Font.system(size: 11, weight: .regular, design: .default)
-    let caption = Font.system(size: 10, weight: .medium, design: .default)
-    let caption2 = Font.system(size: 9, weight: .medium, design: .default)
-    
-    let monoBody = Font.system(size: 13, weight: .regular, design: .monospaced)
-    let monoCaption = Font.system(size: 11, weight: .regular, design: .monospaced)
+    let largeTitle = Font.largeTitle.weight(.semibold)
+    let title = Font.title.weight(.semibold)
+    let title2 = Font.title2.weight(.semibold)
+    let title3 = Font.title3.weight(.semibold)
+    let headline = Font.headline
+    let body = Font.body
+    let callout = Font.callout
+    let subheadline = Font.subheadline
+    let footnote = Font.footnote
+    let caption = Font.caption
+    let caption2 = Font.caption2
+
+    let monoBody = Font.system(.callout, design: .monospaced)
+    let monoCaption = Font.system(.caption, design: .monospaced)
 }
 
 struct ThemeSpacing {
@@ -133,146 +106,139 @@ struct ThemeSpacing {
     let large: CGFloat = 20
     let extraLarge: CGFloat = 24
     let huge: CGFloat = 32
-    
+
     let cardPadding: CGFloat = 16
     let sectionSpacing: CGFloat = 24
     let listItemSpacing: CGFloat = 12
-    
-    let sidebarWidth: CGFloat = 260
-    let sidebarItemHeight: CGFloat = 36
-    let memoCardMinHeight: CGFloat = 80
+
+    let sidebarMinWidth: CGFloat = 200
+    let sidebarIdealWidth: CGFloat = 230
+    let sidebarMaxWidth: CGFloat = 280
+    let contentMinWidth: CGFloat = 320
+    let contentIdealWidth: CGFloat = 380
+    let detailMinWidth: CGFloat = 420
+    let readingMaxWidth: CGFloat = 700
 }
 
 struct ThemeAnimation {
     let fast: Double = 0.15
     let standard: Double = 0.25
     let slow: Double = 0.35
-    
-    let spring = Animation.spring(response: 0.3, dampingFraction: 0.7, blendDuration: 0)
+
+    let spring = Animation.spring(response: 0.3, dampingFraction: 0.75, blendDuration: 0)
     let easeInOut = Animation.easeInOut(duration: 0.25)
-    let easeOut = Animation.easeOut(duration: 0.2)
-}
+    let easeOut = Animation.easeOut(duration: 0.18)
 
-struct GlassEffect {
-    func material() -> some View {
-        Rectangle()
-            .fill(.ultraThinMaterial)
-    }
-    
-    func cardBackground(isHovered: Bool = false) -> some View {
-        RoundedRectangle(cornerRadius: 14)
-            .fill(LiquidGlassTheme.colors.cardBackground)
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(
-                        isHovered
-                            ? LiquidGlassTheme.colors.accent.opacity(0.4)
-                            : LiquidGlassTheme.colors.border.opacity(0.3),
-                        lineWidth: 0.5
-                    )
-            )
-            .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
-    }
-    
-    func sidebarItemBackground(isSelected: Bool = false, isHovered: Bool = false) -> some View {
-        RoundedRectangle(cornerRadius: 8)
-            .fill(isSelected
-                ? LiquidGlassTheme.colors.accent.opacity(0.15)
-                : isHovered
-                    ? LiquidGlassTheme.colors.hoverOverlay
-                    : Color.clear
-            )
-    }
-    
-    func buttonBackground(isPressed: Bool = false) -> some View {
-        RoundedRectangle(cornerRadius: 6)
-            .fill(isPressed
-                ? LiquidGlassTheme.colors.pressedOverlay
-                : LiquidGlassTheme.colors.glassBackground
-            )
-    }
-    
-    func tagBackground() -> some View {
-        Capsule()
-            .fill(LiquidGlassTheme.colors.tagBackground)
+    func adaptive(_ animation: Animation, reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : animation
     }
 }
 
-struct ThemedButtonStyle: ButtonStyle {
-    var isPrimary: Bool = false
-    var size: Size = .medium
-    
-    enum Size {
-        case small, medium, large
-        
-        var horizontalPadding: CGFloat {
-            switch self {
-            case .small: return 8
-            case .medium: return 12
-            case .large: return 16
-            }
-        }
-        
-        var verticalPadding: CGFloat {
-            switch self {
-            case .small: return 4
-            case .medium: return 6
-            case .large: return 8
-            }
-        }
-        
-        var fontSize: CGFloat {
-            switch self {
-            case .small: return 11
-            case .medium: return 13
-            case .large: return 15
-            }
-        }
-    }
-    
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: size.fontSize, weight: .medium, design: .rounded))
-            .padding(.horizontal, size.horizontalPadding)
-            .padding(.vertical, size.verticalPadding)
-            .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isPrimary
-                        ? LiquidGlassTheme.colors.accent
-                        : configuration.isPressed
-                            ? LiquidGlassTheme.colors.pressedOverlay
-                            : LiquidGlassTheme.colors.glassBackground
-                    )
-            )
-            .foregroundColor(isPrimary ? .white : LiquidGlassTheme.colors.text)
-            .opacity(configuration.isPressed ? 0.8 : 1.0)
-            .animation(LiquidGlassTheme.animation.easeOut, value: configuration.isPressed)
-    }
-}
+/// Crisp, high-legibility surface for content cards (no glass stacking on content layer).
+private struct ContentCardSurfaceModifier: ViewModifier {
+    let isSelected: Bool
+    let isHovered: Bool
+    let cornerRadius: CGFloat
 
-struct CardStyle: ViewModifier {
-    @State private var isHovered = false
-    
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let strokeColor: Color = {
+            if isSelected {
+                return LiquidGlassTheme.colors.accent.opacity(contrast == .increased ? 0.9 : 0.6)
+            }
+            if isHovered {
+                return LiquidGlassTheme.colors.accent.opacity(contrast == .increased ? 0.65 : 0.35)
+            }
+            return LiquidGlassTheme.colors.border.opacity(contrast == .increased ? 0.7 : 0.28)
+        }()
+
         content
-            .background(LiquidGlassTheme.glass.cardBackground(isHovered: isHovered))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .onHover { hovering in
-                withAnimation(LiquidGlassTheme.animation.easeOut) {
-                    isHovered = hovering
+            .background(
+                shape
+                    .fill(
+                        LiquidGlassTheme.colors.cardFill(
+                            isHovered: isHovered,
+                            isSelected: isSelected,
+                            colorScheme: colorScheme,
+                            reduceTransparency: reduceTransparency
+                        )
+                    )
+                    .overlay(
+                        shape.stroke(
+                            strokeColor,
+                            lineWidth: isSelected || contrast == .increased ? 1.0 : 0.5
+                        )
+                    )
+            )
+    }
+}
+
+/// Translucent floating surface strictly reserved for navigation/control chrome (quick capture, comment bar).
+private struct AdaptiveControlSurfaceModifier: ViewModifier {
+    let cornerRadius: CGFloat
+
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .background {
+                if reduceTransparency {
+                    shape
+                        .fill(LiquidGlassTheme.colors.secondaryBackground)
+                        .overlay(
+                            shape.stroke(
+                                LiquidGlassTheme.colors.border.opacity(contrast == .increased ? 0.85 : 0.45),
+                                lineWidth: contrast == .increased ? 1.0 : 0.5
+                            )
+                        )
+                } else {
+                    if #available(macOS 26.0, iOS 26.0, *) {
+                        shape
+                            .fill(Color.clear)
+                            .glassEffect(.regular, in: shape)
+                            .overlay(
+                                shape.stroke(
+                                    LiquidGlassTheme.colors.border.opacity(contrast == .increased ? 0.75 : 0.22),
+                                    lineWidth: contrast == .increased ? 1.0 : 0.5
+                                )
+                            )
+                    } else {
+                        shape
+                            .fill(.regularMaterial)
+                            .overlay(
+                                shape.stroke(
+                                    LiquidGlassTheme.colors.border.opacity(contrast == .increased ? 0.75 : 0.28),
+                                    lineWidth: contrast == .increased ? 1.0 : 0.5
+                                )
+                            )
+                    }
                 }
             }
     }
 }
 
 extension View {
-    func cardStyle() -> some View {
-        modifier(CardStyle())
+    func contentCardSurface(
+        isSelected: Bool = false,
+        isHovered: Bool = false,
+        cornerRadius: CGFloat = 12
+    ) -> some View {
+        modifier(
+            ContentCardSurfaceModifier(
+                isSelected: isSelected,
+                isHovered: isHovered,
+                cornerRadius: cornerRadius
+            )
+        )
     }
-    
-    func glassEffect() -> some View {
-        self
-            .background(.ultraThinMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+
+    func adaptiveControlSurface(cornerRadius: CGFloat = 14) -> some View {
+        modifier(AdaptiveControlSurfaceModifier(cornerRadius: cornerRadius))
     }
 }

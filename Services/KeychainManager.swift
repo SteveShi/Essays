@@ -18,19 +18,25 @@ enum KeychainManager {
             throw KeychainError.invalidData
         }
 
-        let query: [String: Any] = [
+        let deleteQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: accountID.uuidString
+        ]
+
+        // 先尝试删除已存在的项（避免因 kSecAttrAccessible 变更导致匹配失败）
+        SecItemDelete(deleteQuery as CFDictionary)
+
+        let addQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: accountID.uuidString,
             kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
 
-        // 先尝试删除已存在的项
-        SecItemDelete(query as CFDictionary)
-
         // 添加新项
-        let status = SecItemAdd(query as CFDictionary, nil)
+        let status = SecItemAdd(addQuery as CFDictionary, nil)
 
         guard status == errSecSuccess else {
             throw KeychainError.unexpectedStatus(status)

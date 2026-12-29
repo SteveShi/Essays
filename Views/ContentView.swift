@@ -2,19 +2,23 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(AppState.self) var appState: AppState
-    @State private var showComposeSheet = false
-    @AppStorage("theme") private var theme = "system"
     #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var quickActionService = QuickActionService.shared
+    @State private var selectedTab: CompactTab = .timeline
     #endif
+    @State private var showComposeSheet = false
+    @State private var showWhatsNewSheet = false
+    @State private var showInspector = false
 
-    private var preferredColorScheme: ColorScheme? {
-        switch theme {
-        case "light": return .light
-        case "dark": return .dark
-        default: return nil
-        }
+    #if os(iOS)
+    private enum CompactTab: Hashable {
+        case timeline
+        case library
+        case attachments
+        case settings
     }
+    #endif
 
     var body: some View {
         Group {
@@ -24,9 +28,14 @@ struct ContentView: View {
                 LoginView()
             }
         }
-        .preferredColorScheme(preferredColorScheme)
         .onReceive(NotificationCenter.default.publisher(for: .createNewMemo)) { _ in
             showComposeSheet = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .showWhatsNew)) { _ in
+            showWhatsNewSheet = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleInspector)) { _ in
+            showInspector.toggle()
         }
         .onReceive(NotificationCenter.default.publisher(for: .syncCompleted)) { _ in
             appState.loadLocalCachedMemos()
@@ -42,8 +51,11 @@ struct ContentView: View {
         .sheet(isPresented: $showComposeSheet) {
             ComposeMemoView()
         }
+        .sheet(isPresented: $showWhatsNewSheet) {
+            WhatsNewSheetView()
+        }
         .alert(
-            String(localized: "Error"),
+            String(localized: "Unable to Complete Action", comment: "Error alert title"),
             isPresented: Binding(
                 get: { appState.errorMessage != nil },
                 set: { shouldShow in
@@ -53,7 +65,7 @@ struct ContentView: View {
                 }
             )
         ) {
-            Button(String(localized: "OK"), role: .cancel) {
+            Button(String(localized: "OK", comment: "Dismiss error alert button"), role: .cancel) {
                 appState.errorMessage = nil
             }
         } message: {
@@ -61,31 +73,91 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
     private var mainView: some View {
+        #if os(iOS)
+        if horizontalSizeClass == .compact {
+            compactTabView
+        } else {
+            splitNavigationView
+        }
+        #else
+        splitNavigationView
+        #endif
+    }
+
+    #if os(iOS)
+    private var compactTabView: some View {
+        TabView(selection: $selectedTab) {
+            NavigationStack {
+                MemoListView()
+            }
+            .tabItem {
+                Label(String(localized: "Timeline", comment: "iPhone tab: timeline"), systemImage: "note.text")
+            }
+            .tag(CompactTab.timeline)
+
+            NavigationStack {
+                SidebarView(onCompactSelection: {
+                    selectedTab = .timeline
+                })
+            }
+            .tabItem {
+                Label(String(localized: "Library", comment: "iPhone tab: library filters and tags"), systemImage: "books.vertical")
+            }
+            .tag(CompactTab.library)
+
+            NavigationStack {
+                AttachmentsGridView()
+            }
+            .tabItem {
+                Label(String(localized: "Attachments", comment: "iPhone tab: attachments gallery"), systemImage: "photo.on.rectangle.angled")
+            }
+            .tag(CompactTab.attachments)
+
+            NavigationStack {
+                SettingsView()
+            }
+            .tabItem {
+                Label(String(localized: "Settings", comment: "iPhone tab: settings"), systemImage: "gear")
+            }
+            .tag(CompactTab.settings)
+        }
+        .task {
+            await refreshMemos()
+        }
+    }
+    #endif
+
+    private var splitNavigationView: some View {
         @Bindable var appState = appState
         return NavigationSplitView(columnVisibility: $appState.columnVisibility) {
             SidebarView()
                 #if os(macOS)
-                .frame(minWidth: 220, idealWidth: 260, maxWidth: 300)
+                .navigationSplitViewColumnWidth(
+                    min: LiquidGlassTheme.spacing.sidebarMinWidth,
+                    ideal: LiquidGlassTheme.spacing.sidebarIdealWidth,
+                    max: LiquidGlassTheme.spacing.sidebarMaxWidth
+                )
                 #endif
         } content: {
             MemoListView()
                 #if os(macOS)
-                .frame(minWidth: 320, idealWidth: 360)
-                #else
-                .navigationTitle(String(localized: "Timeline", comment: "Navigation title for the main list view"))
+                .navigationSplitViewColumnWidth(
+                    min: LiquidGlassTheme.spacing.contentMinWidth,
+                    ideal: LiquidGlassTheme.spacing.contentIdealWidth
+                )
                 #endif
         } detail: {
             detailColumn
+                #if os(macOS)
+                .frame(minWidth: LiquidGlassTheme.spacing.detailMinWidth)
+                #endif
         }
         .navigationSplitViewStyle(.balanced)
-        .onAppear {
-            #if os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                // iPhone: default to showing the list column (not sidebar)
-                appState.columnVisibility = .doubleColumn
-            }
-            #endif
+        .inspector(isPresented: $showInspector) {
+            EssaysInspectorView()
+                .inspectorColumnWidth(min: 240, ideal: 280, max: 340)
         }
         .task {
             await refreshMemos()
@@ -103,9 +175,6 @@ struct ContentView: View {
             } description: {
                 Text(String(localized: "Choose a memo from the list to view its details.", comment: "Instructional text under the placeholder"))
             }
-            #if os(iOS)
-            .background(LiquidGlassTheme.colors.background)
-            #endif
         }
     }
 
@@ -119,8 +188,6 @@ struct ContentView: View {
         defer { appState.isLoading = false }
 
         do {
-
-
             MemosAPIClient.shared.configure(
                 serverURL: appState.serverURL,
                 accessToken: appState.accessToken,
@@ -132,6 +199,7 @@ struct ContentView: View {
             if error.isCancellationLike {
                 return
             }
+            appState.reportRemoteFailure(error)
             appState.errorMessage = error.localizedDescription
         }
     }
@@ -142,11 +210,13 @@ struct ContentView: View {
         case .newMemo:
             showComposeSheet = true
         case .search:
+            selectedTab = .timeline
             NotificationCenter.default.post(name: .focusSearch, object: nil)
         case .quickCapture:
-            // Quick capture is already visible in MemoListView, just focus it
-            // Could add additional logic here if needed
-            break
+            selectedTab = .timeline
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                NotificationCenter.default.post(name: .focusQuickCapture, object: nil)
+            }
         }
     }
     #endif

@@ -20,7 +20,7 @@
     <array>
         <dict>
             <key>CFBundleURLName</key>
-            <string>Dropbox Auth</string>
+            <string>com.essays.app.url</string>
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>essays</string>
@@ -53,7 +53,7 @@
     <integer>86400</integer>
     <key>NSAppTransportSecurity</key>
     <dict>
-        <key>NSAllowsArbitraryLoads</key>
+        <key>NSAllowsLocalNetworking</key>
         <true/>
     </dict>
 </dict>

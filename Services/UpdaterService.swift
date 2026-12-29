@@ -21,7 +21,6 @@ final class UpdaterViewModel {
             controller.updater.automaticallyChecksForUpdates
         }
         set {
-            UserDefaults.standard.set(newValue, forKey: "SUEnableAutomaticChecks")
             controller.updater.automaticallyChecksForUpdates = newValue
         }
     }

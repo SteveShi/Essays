@@ -3,6 +3,18 @@ import Foundation
 @MainActor
 enum DataTransferService {
     static let archiveFileExtension = "json"
+    static let maxArchiveBytes = 100 * 1024 * 1024
+
+    enum DataTransferError: Error, LocalizedError {
+        case archiveTooLarge
+
+        var errorDescription: String? {
+            switch self {
+            case .archiveTooLarge:
+                return String(localized: "Archive file exceeds the maximum allowed size (100 MB).", comment: "Error when imported archive exceeds size limit")
+            }
+        }
+    }
 
     static func exportArchive(forAccountID accountID: String) throws -> Data {
         let memos = LocalDatabase.shared.fetchMemos(forAccountID: accountID)
@@ -27,6 +39,9 @@ enum DataTransferService {
         intoAccountID accountID: String,
         replaceExisting: Bool
     ) throws -> Int {
+        guard data.count <= maxArchiveBytes else {
+            throw DataTransferError.archiveTooLarge
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let archive = try decoder.decode(EssaysDataArchive.self, from: data)
@@ -148,7 +163,7 @@ struct EssaysDataArchive: Codable {
                 type: type,
                 size: size,
                 content: content,
-                externalLink: externalLink,
+                externalLink: Attachment.sanitizedExternalLink(externalLink),
                 createTime: createTime,
                 memoName: memoName ?? parentMemo.name,
                 parentMemo: parentMemo

@@ -1,23 +1,40 @@
 import WidgetKit
 import SwiftUI
 
+private struct WidgetMemoSnapshot: Codable {
+    let memoCount: Int
+    let recentMemos: [MemoPreview]
+}
+
 struct Provider: TimelineProvider {
+    private static let suiteName = "group.com.essays.app"
+    private static let snapshotKey = "essays_widget_snapshot"
+
+    private func loadSnapshot() -> WidgetMemoSnapshot {
+        guard let defaults = UserDefaults(suiteName: Self.suiteName),
+              let data = defaults.data(forKey: Self.snapshotKey),
+              let snapshot = try? JSONDecoder().decode(WidgetMemoSnapshot.self, from: data) else {
+            return WidgetMemoSnapshot(memoCount: 0, recentMemos: [])
+        }
+        return snapshot
+    }
+
     func placeholder(in context: Context) -> SimpleEntry {
         SimpleEntry(date: Date(), memoCount: 0, recentMemos: [])
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> ()) {
-        let entry = SimpleEntry(date: Date(), memoCount: 0, recentMemos: [])
+    func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> Void) {
+        let snapshot = loadSnapshot()
+        let entry = SimpleEntry(date: Date(), memoCount: snapshot.memoCount, recentMemos: snapshot.recentMemos)
         completion(entry)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> ()) {
-        // In a real implementation, fetch data from shared container
+    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         let currentDate = Date()
-        let entry = SimpleEntry(date: currentDate, memoCount: 0, recentMemos: [])
+        let snapshot = loadSnapshot()
+        let entry = SimpleEntry(date: currentDate, memoCount: snapshot.memoCount, recentMemos: snapshot.recentMemos)
 
-        // Update every hour
-        let nextUpdate = Calendar.current.date(byAdding: .hour, value: 1, to: currentDate)!
+        let nextUpdate = Calendar.current.date(byAdding: .hour, value: 1, to: currentDate) ?? currentDate.addingTimeInterval(3600)
         let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
         completion(timeline)
     }
@@ -29,13 +46,13 @@ struct SimpleEntry: TimelineEntry {
     let recentMemos: [MemoPreview]
 }
 
-struct MemoPreview: Identifiable {
+struct MemoPreview: Identifiable, Codable {
     let id: String
     let content: String
     let createdAt: Date
 }
 
-struct EssaysWidgetEntryView : View {
+struct EssaysWidgetEntryView: View {
     var entry: Provider.Entry
     @Environment(\.widgetFamily) var family
 
@@ -60,21 +77,23 @@ struct SmallWidgetView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Image(systemName: "note.text")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.blue)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
                 Spacer()
             }
 
             Text(String(localized: "Essays", comment: "Widget app name"))
-                .font(.system(size: 16, weight: .bold))
+                .font(.headline)
 
             Spacer()
 
-            HStack {
-                Text("\(entry.memoCount)")
-                    .font(.system(size: 28, weight: .bold))
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(entry.memoCount, format: .number)
+                    .font(.title.weight(.bold))
+                    .monospacedDigit()
                 Text(String(localized: "memos", comment: "Widget memo count label"))
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
@@ -87,43 +106,44 @@ struct MediumWidgetView: View {
     let entry: Provider.Entry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Image(systemName: "note.text")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.blue)
-                Text(String(localized: "Recent Memos", comment: "Widget section title"))
-                    .font(.system(size: 16, weight: .bold))
+                Label(String(localized: "Recent Memos", comment: "Widget section title"), systemImage: "note.text")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
                 Spacer()
-                Text("\(entry.memoCount)")
-                    .font(.system(size: 14, weight: .semibold))
+                Text(entry.memoCount, format: .number)
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
 
             if entry.recentMemos.isEmpty {
-                VStack(spacing: 8) {
+                VStack(spacing: 6) {
                     Image(systemName: "square.and.pencil")
-                        .font(.system(size: 24))
+                        .font(.title2)
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     Text(String(localized: "No memos yet", comment: "Widget empty state"))
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(entry.recentMemos.prefix(2)) { memo in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(memo.content)
-                                .font(.system(size: 13))
+                                .font(.footnote)
                                 .lineLimit(2)
                             Text(memo.createdAt, style: .relative)
-                                .font(.system(size: 11))
+                                .font(.caption2)
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
-                        .background(Color.primary.opacity(0.05))
-                        .cornerRadius(8)
+                        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
             }
@@ -137,49 +157,47 @@ struct LargeWidgetView: View {
     let entry: Provider.Entry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Image(systemName: "note.text")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.blue)
-                Text(String(localized: "Recent Memos", comment: "Widget section title"))
-                    .font(.system(size: 16, weight: .bold))
+                Label(String(localized: "Recent Memos", comment: "Widget section title"), systemImage: "note.text")
+                    .font(.headline)
                 Spacer()
                 Text(String(localized: "\(entry.memoCount) total", comment: "Widget total count"))
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
 
             if entry.recentMemos.isEmpty {
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     Image(systemName: "square.and.pencil")
-                        .font(.system(size: 32))
+                        .font(.largeTitle)
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     Text(String(localized: "No memos yet", comment: "Widget empty state"))
-                        .font(.system(size: 15))
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                     Text(String(localized: "Open Essays to create your first memo", comment: "Widget empty state hint"))
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(.tertiary)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(entry.recentMemos.prefix(5)) { memo in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(memo.content)
-                                    .font(.system(size: 13))
-                                    .lineLimit(3)
-                                Text(memo.createdAt, style: .relative)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(10)
-                            .background(Color.primary.opacity(0.05))
-                            .cornerRadius(8)
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(entry.recentMemos.prefix(5)) { memo in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(memo.content)
+                                .font(.footnote)
+                                .lineLimit(2)
+                            Text(memo.createdAt, style: .relative)
+                                .font(.caption2)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
             }

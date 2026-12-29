@@ -206,8 +206,14 @@ jobs:
           SPARKLE_SECRET: ${{ secrets.SPARKLE_PRIVATE_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          SPARKLE_VERSION=$(gh api repos/sparkle-project/Sparkle/releases/latest --jq '.tag_name' | sed 's/^v//')
+          SPARKLE_VERSION="2.9.1"
+          SPARKLE_SHA256="c0dde519fd2a43ddfc6a1eb76aec284d7d888fe281414f9177de3164d98ba4c7"
           curl -fL -H "User-Agent: curl" -o Sparkle.tar.xz "https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz"
+          ACTUAL_SHA256=$(shasum -a 256 Sparkle.tar.xz | awk '{print $1}')
+          if [ "$ACTUAL_SHA256" != "$SPARKLE_SHA256" ]; then
+            echo "CRITICAL ERROR: Sparkle tarball SHA256 mismatch! Expected $SPARKLE_SHA256, got $ACTUAL_SHA256"
+            exit 1
+          fi
           tar -xf Sparkle.tar.xz
 
           CLEAN_KEY=$(echo "$SPARKLE_SECRET" | sed 's/EdDSAPrivateKey://' | tr -dc 'A-Za-z0-9+/=')
@@ -277,7 +283,8 @@ jobs:
           VERSION="${{ env.VERSION }}"
           SHA256=$(shasum -a 256 "${{ env.DMG_NAME }}" | awk '{print $1}')
           
-          git clone https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/SteveShi/homebrew-tap.git tap-repo
+          AUTH_HEADER=$(printf 'x-access-token:%s' "${HOMEBREW_TAP_TOKEN}" | base64 | tr -d '\n')
+          git -c "http.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" clone https://github.com/SteveShi/homebrew-tap.git tap-repo
           cd tap-repo
           
           sed -i '' "s/version \".*\"/version \"$VERSION\"/" Casks/essays.rb
@@ -287,4 +294,4 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add Casks/essays.rb
           git commit -m "Update essays to $VERSION"
-          git push
+          git -c "http.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" push

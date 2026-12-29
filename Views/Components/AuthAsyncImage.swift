@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import CryptoKit
 
 /// 遵循 MoeMemos 模式的带鉴权图片加载组件。
 ///
@@ -83,9 +84,46 @@ struct AuthAsyncImage<Content: View, Placeholder: View>: View {
     }
 }
 
+private final class SameOriginRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        var redirectedRequest = request
+        if let originalURL = task.originalRequest?.url,
+           let nextURL = redirectedRequest.url,
+           !ImageStorageHelper.isSameOrigin(originalURL, as: nextURL.absoluteString) {
+            redirectedRequest.setValue(nil, forHTTPHeaderField: "Authorization")
+        }
+        completionHandler(redirectedRequest)
+    }
+}
+
 /// 专门用于磁盘 I/O 的单例助手，确保不占用主线程
 actor ImageStorageHelper {
     static let shared = ImageStorageHelper()
+
+    private static let maxImageBytes: Int64 = 25 * 1024 * 1024
+    private static let maxCacheBytes: Int64 = 200 * 1024 * 1024
+    private static let allowedExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp", "tiff", "avif"
+    ]
+
+    private static let imageSession: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.tlsMinimumSupportedProtocolVersion = .TLSv12
+        return URLSession(
+            configuration: config,
+            delegate: SameOriginRedirectDelegate(),
+            delegateQueue: nil
+        )
+    }()
 
     private let cacheDir: URL
 
@@ -103,44 +141,128 @@ actor ImageStorageHelper {
         try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
     }
 
+    nonisolated static func isSameOrigin(_ url: URL, as serverURLString: String) -> Bool {
+        let trimmed = serverURLString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let normalizedServerString: String
+        if trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://") {
+            normalizedServerString = trimmed
+        } else {
+            normalizedServerString = "https://" + trimmed
+        }
+        guard let serverURL = URL(string: normalizedServerString),
+              let lhsScheme = url.scheme?.lowercased(),
+              let rhsScheme = serverURL.scheme?.lowercased(),
+              (lhsScheme == "http" || lhsScheme == "https"),
+              lhsScheme == rhsScheme,
+              let lhsHost = url.host?.lowercased(),
+              let rhsHost = serverURL.host?.lowercased(),
+              lhsHost == rhsHost else {
+            return false
+        }
+        let defaultPort = lhsScheme == "https" ? 443 : 80
+        return (url.port ?? defaultPort) == (serverURL.port ?? defaultPort)
+    }
+
+    func clearCache() {
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: cacheDir,
+            includingPropertiesForKeys: nil
+        ) else {
+            return
+        }
+        for file in files {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     func ensureLocalImage(for urls: [URL]) async -> URL? {
+        let (activeServerURL, activeToken) = await MainActor.run {
+            (
+                AccountManager.shared.activeAccount?.serverURL ?? "",
+                AccountManager.shared.activeAccessToken ?? ""
+            )
+        }
+        let cacheRootPrefix = cacheDir.standardizedFileURL.path + "/"
+
         for url in urls {
-            // 如果已经是本地文件
-            if url.isFileURL { return url }
+            // 仅放行位于受控缓存目录内的本地文件，阻断任意 file:// 读取
+            if url.isFileURL {
+                if url.standardizedFileURL.path.hasPrefix(cacheRootPrefix) {
+                    return url
+                }
+                continue
+            }
 
             // 只处理标准的 http / https 网络连接，忽略非法 URL 或相对路径
             guard let scheme = url.scheme?.lowercased(), (scheme == "http" || scheme == "https") else {
                 continue
             }
 
-            // 检查磁盘缓存
-            let ext = url.pathExtension.isEmpty ? "png" : url.pathExtension
-            let safeName = "\(abs(url.absoluteString.hashValue)).\(ext)"
-            let localFile = cacheDir.appendingPathComponent(safeName)
+            // 检查磁盘缓存（确定性 SHA256 键 + 扩展名白名单）
+            let rawExt = url.pathExtension.lowercased()
+            let ext = Self.allowedExtensions.contains(rawExt) ? rawExt : "png"
+            let digest = SHA256.hash(data: Data(url.absoluteString.utf8))
+            let hexName = digest.map { String(format: "%02x", $0) }.joined()
+            let localFile = cacheDir.appendingPathComponent("\(hexName).\(ext)")
             
             if FileManager.default.fileExists(atPath: localFile.path) {
                 return localFile
             }
 
-            // 下载逻辑（使用 data 方法直接在内存获取，规避 nsurlsessiond 触发 Downloads 目录权限弹窗）
             var request = URLRequest(url: url)
-            request.timeoutInterval = 10
+            request.timeoutInterval = 15
 
-            if let token = UserDefaults.standard.string(forKey: "memos_access_token"),
-                !token.isEmpty
-            {
-                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let sameOrigin = Self.isSameOrigin(url, as: activeServerURL)
+            if sameOrigin, !activeToken.isEmpty {
+                request.setValue("Bearer \(activeToken)", forHTTPHeaderField: "Authorization")
             }
 
             do {
-                let (data, response) = try await URLSession.shared.data(for: request)
+                let (asyncBytes, response) = try await Self.imageSession.bytes(for: request)
                 guard let httpResponse = response as? HTTPURLResponse,
-                    (200...299).contains(httpResponse.statusCode)
+                      (200...299).contains(httpResponse.statusCode)
                 else {
                     continue
                 }
 
+                if httpResponse.expectedContentLength > Self.maxImageBytes {
+                    continue
+                }
+
+                let mimeType = httpResponse.value(forHTTPHeaderField: "Content-Type")?
+                    .split(separator: ";")
+                    .first?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .lowercased()
+                let isValidMIME: Bool
+                if let mimeType, mimeType.hasPrefix("image/") {
+                    isValidMIME = true
+                } else if sameOrigin, (mimeType == nil || mimeType == "application/octet-stream") {
+                    isValidMIME = true
+                } else {
+                    isValidMIME = false
+                }
+                guard isValidMIME else { continue }
+
+                var data = Data()
+                if httpResponse.expectedContentLength > 0 {
+                    data.reserveCapacity(Int(min(httpResponse.expectedContentLength, Self.maxImageBytes)))
+                }
+                var exceededLimit = false
+                for try await byte in asyncBytes {
+                    data.append(byte)
+                    if Int64(data.count) > Self.maxImageBytes {
+                        exceededLimit = true
+                        break
+                    }
+                }
+                if exceededLimit || data.isEmpty {
+                    continue
+                }
+
                 try data.write(to: localFile, options: .atomic)
+                pruneCacheIfNeeded()
                 return localFile
             } catch {
                 continue
@@ -149,4 +271,36 @@ actor ImageStorageHelper {
         return nil
     }
 
+    private func pruneCacheIfNeeded() {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .contentAccessDateKey]
+        guard let urls = try? FileManager.default.contentsOfDirectory(
+            at: cacheDir,
+            includingPropertiesForKeys: Array(keys)
+        ) else {
+            return
+        }
+
+        var entries: [(url: URL, size: Int64, date: Date)] = []
+        var totalSize: Int64 = 0
+        for url in urls {
+            guard let values = try? url.resourceValues(forKeys: keys),
+                  let size = values.fileSize else {
+                continue
+            }
+            let date = values.contentAccessDate ?? values.contentModificationDate ?? .distantPast
+            let size64 = Int64(size)
+            totalSize += size64
+            entries.append((url, size64, date))
+        }
+
+        guard totalSize > Self.maxCacheBytes else { return }
+        entries.sort { $0.date < $1.date }
+        for entry in entries {
+            try? FileManager.default.removeItem(at: entry.url)
+            totalSize -= entry.size
+            if totalSize <= Self.maxCacheBytes {
+                break
+            }
+        }
+    }
 }

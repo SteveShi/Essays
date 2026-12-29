@@ -141,7 +141,7 @@ components:
 
 Essays is a quiet, focused, native multiplatform (macOS 15+ and iOS 17+) SwiftUI client for self-hosted Memos servers, paired with a calm atmospheric marketing website (`Website/`). The design language unites two complementary expressions of the same restrained writing-first identity:
 
-- **Native App (`Theme/LiquidGlassTheme.swift`)**: Built on Apple's Liquid Glass philosophy — translucent `.ultraThinMaterial` surfaces, semantic system colors, crisp hairline strokes, and spring-driven micro-interactions (`response: 0.3, dampingFraction: 0.7`) that keep the editor invisible while writing.
+- **Native App (`Theme/LiquidGlassTheme.swift`)**: Built on Apple HIG & Liquid Glass layering — **crisp, opaque semantic surfaces for content** (`ContentCardSurface`) paired with translucent floating surfaces strictly reserved for navigation/control chrome (`AdaptiveControlSurface`: native OS 26 `.glassEffect(.regular, in:)`, `.regularMaterial` fallback on macOS 15/iOS 17–18, and solid fallback when Reduce Transparency is enabled).
 - **Multilingual Website (`Website/styles.css`, `Website/theme-modes.js`)**: An editorial, atmospheric showcase supporting 6 switchable ambient modes (`night`, `moonlight`, `day`, `sunny`, `rainy`, `snowy`) with keyboard shortcuts (`N`, `M`, `D`, `S`, `R`, `W`), subtle ambient overlays, and smooth `400ms` custom-property transitions.
 
 ## Colors
@@ -165,20 +165,16 @@ Additional atmospheric modes adapt the full palette smoothly via registered CSS 
 
 ### Native App Semantic Palette (`Theme/LiquidGlassTheme.swift`)
 
-- Defers window chrome, text hierarchy, and separators to native AppKit/UIKit semantic colors (`Color.accentColor`, `.textColor`, `.secondaryLabelColor`, `.tertiaryLabelColor`, `.separatorColor`, `.windowBackgroundColor`).
-- **Status Colors**: System `green` (success), `orange` (warning), `red` (error), `blue` (info).
-- **Interactive Overlays**: `white @ 8%` glass fill, `white @ 12%` glass border, `white @ 5%` hover overlay, `white @ 8%` pressed overlay, and adaptive `cardFill` (`white @ 6%` → `12%` hovered in dark mode; `white @ 60%` → `90%` hovered in light mode).
-- **Tags & Pinned State**: Tag pills use `accent @ 15%` fill with `accent` foreground; pinned memos highlight with `yellow @ 10%` fill and `yellow @ 30%` border.
+- Defers window chrome, text hierarchy, and separators to native AppKit/UIKit semantic colors (`Color.accentColor`, `.labelColor`, `.secondaryLabelColor`, `.tertiaryLabelColor`, `.separatorColor`, `.windowBackgroundColor`, `.controlBackgroundColor` / `.secondarySystemGroupedBackground`).
+- **Status Colors**: System `green` (success), `orange` (warning), `red` (error), `blue` (info) — always paired with SF Symbols icons so status is never conveyed by color alone.
+- **Content vs. Control Layer**: Content cards use crisp semantic backgrounds (`cardFill`) with subtle selection/hover accents and Increased Contrast border scaling; floating chrome (Quick Capture bar, detail comment bar) uses `AdaptiveControlSurface` honoring `accessibilityReduceTransparency`.
+- **Tags & Pinned State**: Tag pills use `accent @ 14%` fill with `accent` foreground; pinned memos use system `orange` accents (`orange @ 12%` fill, `orange @ 35%` border).
 
 ## Typography
 
 ### Native App Scale (`ThemeTypography`)
 
-Uses the Apple system San Francisco family (`Font.system(..., design: .default)`) for clear native hierarchy, `.rounded` for `ThemedButtonStyle` labels, and `.monospaced` (`SF Mono`) for code and technical metadata:
-
-- **Large Title / Titles**: `28px` (`largeTitle`), `20px` (`title`), `17px` (`title2`), `15px` (`title3`) — all Semi-Bold (`600`).
-- **Body & Controls**: `14px` Semi-Bold (`headline`), `14px` Regular (`body`), `13px` Regular (`callout`), `12px` Regular (`subheadline`).
-- **Captions & Mono**: `11px` Regular (`footnote`), `10px` / `9px` Medium (`caption` / `caption2`), `13px` / `11px` Monospaced (`monoBody` / `monoCaption`).
+Uses Apple semantic Dynamic Type text styles (`Font.largeTitle`, `.title`, `.title2`, `.title3`, `.headline`, `.body`, `.callout`, `.subheadline`, `.footnote`, `.caption`, `.caption2`, plus `.system(.callout/.caption, design: .monospaced)`) with `.monospacedDigit()` on counts and timestamps so typography scales cleanly across macOS and iOS Accessibility text sizes.
 
 ### Website Editorial Scale (`Website/styles.css`)
 
@@ -190,7 +186,8 @@ Uses the Apple system San Francisco family (`Font.system(..., design: .default)`
 
 ### Native App Layout (`ThemeSpacing`)
 
-- Three-pane responsive `NavigationSplitView`: `SidebarView` (`260px` width, `36px` item height) → `MemoListView` (`12px` item spacing, `80px` minimum card height) → `MemoDetailView`.
+- **macOS & iPadOS**: Three-pane `NavigationSplitView` (`SidebarView` using native `List(.sidebar)` at `200–280px` ideal `230px` → `MemoListView` at `320px+` ideal `380px` with native `.searchable` toolbar search → `MemoDetailView` at `420px+` with `700px` max editorial reading measure and `.safeAreaInset` comment bar), paired with an optional right-hand `.inspector` hosting the locale-aware calendar heatmap and tag cloud.
+- **iPhone (Compact)**: Native four-tab `TabView` (`Timeline`, `Library`, `Attachments`, `Settings`) eliminating compact split-view double navigation.
 - Built on a strict 4px base rhythm (`4px`, `8px`, `12px`, `16px`, `20px`, `24px`, `32px`), with `16px` standard card padding and `24px` section spacing.
 
 ### Website Layout (`Website/styles.css`)
@@ -201,24 +198,24 @@ Uses the Apple system San Francisco family (`Font.system(..., design: .default)`
 
 ## Elevation & Depth
 
-- **Native App**: Depth comes from translucent `.ultraThinMaterial` layers, subtle `0.5pt` borders (`border @ 30%`, shifting to `accent @ 40%` on hover), and whisper-light card shadows (`rgba(0, 0, 0, 0.04)`, blur `8px`, offset `0, 3px`).
+- **Native App**: Clear separation of planes — content cards sit cleanly on semantic surfaces (`ContentCardSurface`, `0.5pt` hairline border, `1pt` on selection or Increased Contrast) without stacked drop shadows or glass blur; floating control bars use `AdaptiveControlSurface` (OS 26 `.glassEffect(.regular)` / `.regularMaterial` / opaque fallback under Reduce Transparency).
 - **Website**: Content cards float cleanly over radial atmospheric backgrounds using soft, mode-tinted ambient drop shadows (`0 24px 60px`, opacity `0.12`–`0.20` in light modes and `0.45`–`0.60` in dark modes) and `0 20px 40px rgba(0, 0, 0, 0.25)` on app screenshots.
 
 ## Shapes
 
-- **Native App Corners**: Tight, native Apple radii — `6px` for buttons (`ThemedButtonStyle`), `8px` for sidebar selection rows, `12px` for clipped glass containers (`CardStyle`, `.glassEffect()`), `14px` for card stroke frames, and `Capsule` (`999px`) for tags.
+- **Native App Corners**: Continuous native Apple radii (`style: .continuous`) — native system button shapes (`.borderedProminent` + `.buttonBorderShape(.capsule)` for primary save actions), `12px` for content cards (`ContentCardSurface`), `14px`–`16px` for floating control surfaces (`AdaptiveControlSurface`), and `Capsule` (`999px`) for tags.
 - **Website Corners**: Soft, generous editorial geometry — `24px` (`--radius`) for story, assistant, and download containers, `20px` for feature cards, `18px` for media previews, and full pills (`999px`) for CTA buttons, language toggles, and the mode switcher.
 
 ## Components
 
 - **Buttons**:
-  - *Native (`ThemedButtonStyle`)*: Three sizes (`small`: `8x4px` / `11px`; `medium`: `12x6px` / `13px`; `large`: `16x8px` / `15px`), `6px` radius, rounded font medium. Primary fills with `accent` and white text; secondary uses `glassBackground` / `pressedOverlay` with `easeOut` (`0.2s`) press opacity (`0.8`).
+  - *Native*: Standard SwiftUI button styles (`.borderedProminent`, `.bordered`, `.borderless`) with system `.controlSize` and full accessibility labels; destructive actions (`Delete`, `Sign Out`) require `.confirmationDialog`.
   - *Website (`.cta a`)*: Full pill (`999px`), `12px 20px` padding, `600` weight. Primary fills `--accent` with `#FFF` text; secondary uses transparent fill with `1px solid var(--accent-strong)`.
 - **Cards**:
-  - *Native (`CardStyle`)*: Translucent adaptive fill + `0.5pt` hairline border that tints to `accent @ 40%` on hover with `0.2s` ease-out transition.
+  - *Native (`ContentCardSurface`)*: Crisp semantic surface + hairline border highlighting selection/hover, full `.contextMenu` actions, and zero glass blur on readable content.
   - *Website (`.story-item`, `.feature`, `.assistant`, `.download`)*: Solid `--card` surface, `24px`–`32px` padding, alternating two-column media/copy layout in `.story-item`.
 - **Mode Switcher & Language Pills**: Floating `999px` pill containers (`--card` at 85% mix, `1px` subtle ink border) housing uppercase mode buttons (`N M D S R W`) and active-accent language toggles.
-- **Tags & Sidebar Rows**: Capsule tags (`accent @ 15%` fill) and `36px`-tall `8px`-rounded sidebar rows highlighting selection at `accent @ 15%`.
+- **Tags & Sidebar Rows**: Capsule tags (`accent @ 14%` fill) and native `List(.sidebar)` rows with `.badge(count)` and `.monospacedDigit()`.
 
 ## Do's and Don'ts
 

@@ -10,8 +10,10 @@ import AppKit
 
 struct MemoListView: View {
     @Environment(AppState.self) var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showComposeSheet = false
     @State private var showSyncQueue = false
+    @State private var isSearchPresented = false
     @State private var memoToEdit: Memo?
 
     @State private var quickCaptureText: String = ""
@@ -28,35 +30,27 @@ struct MemoListView: View {
 
     @Query(sort: \Memo.createdAt, order: .reverse) private var allMemos: [Memo]
 
-    // 分页相关
-    @State private var displayedMemoCount: Int = 0 // 将在 onAppear 中初始化
+    // 渐进式分页加载（无硬上限）
+    @State private var displayedMemoCount: Int = 50
     private let pageSize: Int = 50
-    private let maxDisplayCount: Int = 500
-    private let preloadThreshold: Int = 20
+    private let preloadThreshold: Int = 15
 
     private var locationManager = LocationManager.shared
 
-    private func computeFilteredMemos() -> [Memo] {
+    private func computeAllFilteredMemos() -> [Memo] {
         let base = baseMemosForActiveAccount()
         let sidebarFiltered = applySidebarSelectionFilter(base, selection: appState.sidebarSelection)
         let keywordTerms = keywordTerms(from: appState.searchText)
-        let filtered = applyKeywordFilter(sidebarFiltered, terms: keywordTerms)
-
-        // 应用分页限制
-        return Array(filtered.prefix(displayedMemoCount))
+        return applyKeywordFilter(sidebarFiltered, terms: keywordTerms)
     }
 
-    /// 加载更多 memos（预加载优化）
-    private func loadMoreMemosIfNeeded(currentMemo memo: Memo, allFilteredMemos: [Memo]) {
-        guard displayedMemoCount < maxDisplayCount else { return }
-
-        // 当滚动到倒数 N 条时，预加载下一页（N 根据设备性能动态调整）
-        if let index = allFilteredMemos.firstIndex(where: { $0.id == memo.id }),
-           index >= allFilteredMemos.count - preloadThreshold {
-            let newCount = min(displayedMemoCount + pageSize, maxDisplayCount)
-            if newCount > displayedMemoCount {
-                displayedMemoCount = newCount
-            }
+    /// 滚动接近底部且确有更多未加载条目时，递增分页窗口
+    private func loadMoreMemosIfNeeded(currentMemo memo: Memo, visibleMemos: [Memo], totalCount: Int) {
+        guard totalCount > displayedMemoCount else { return }
+        guard let index = visibleMemos.firstIndex(where: { $0.id == memo.id }) else { return }
+        let triggerIndex = max(0, visibleMemos.count - preloadThreshold)
+        if index >= triggerIndex {
+            displayedMemoCount = min(totalCount, displayedMemoCount + pageSize)
         }
     }
 
@@ -158,6 +152,7 @@ struct MemoListView: View {
     }
     
     var body: some View {
+        @Bindable var appState = appState
         VStack(spacing: 0) {
             if appState.isGalleryMode {
                 AttachmentsGridView()
@@ -168,63 +163,75 @@ struct MemoListView: View {
                             } label: {
                                 Image(systemName: "chevron.left")
                             }
+                            .accessibilityLabel(String(localized: "Back to Timeline", comment: "Accessibility label for back button"))
                         }
                     }
             } else {
-                // Fixed Quick Capture Box
+                // Quick Capture Control Bar
                 VStack(spacing: 0) {
                     quickCaptureView
-                        .padding(.horizontal, isCompact ? 16 : 24)
-                        .padding(.vertical, isCompact ? 12 : 16)
+                        .padding(.horizontal, isCompact ? 16 : 20)
+                        .padding(.vertical, isCompact ? 10 : 12)
                     
                     Divider()
-                        .opacity(0.3)
+                        .opacity(0.35)
                 }
-                .background(.ultraThinMaterial)
                 .zIndex(1)
                 
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 24) {
-                            let filtered = computeFilteredMemos()
+                            let allFiltered = computeAllFilteredMemos()
+                            let visible = Array(allFiltered.prefix(displayedMemoCount))
+                            let hasMoreMemos = allFiltered.count > visible.count
                             
-                            if filtered.isEmpty {
+                            if visible.isEmpty {
                                 emptyStateView
                                     .padding(.top, 40)
                             } else {
                                 let showingArchivedOnly = appState.sidebarSelection == .archived
                                 let pinned = showingArchivedOnly
                                     ? []
-                                    : filtered.filter { $0.pinned && $0.state == .normal }
+                                    : visible.filter { $0.pinned && $0.state == .normal }
                                 let unpinned = showingArchivedOnly
-                                    ? filtered.filter { $0.state == .archived }
-                                    : filtered.filter { !$0.pinned && $0.state == .normal }
+                                    ? visible.filter { $0.state == .archived }
+                                    : visible.filter { !$0.pinned && $0.state == .normal }
                                 
                                 if !pinned.isEmpty {
                                     pinnedSection(pinned)
                                 }
 
                                 if !unpinned.isEmpty {
-                                    memosSection(unpinned)
+                                    memosSection(unpinned, totalFilteredCount: allFiltered.count, hasMore: hasMoreMemos)
                                 }
                             }
                         }
-                        .padding(isCompact ? 16 : 24)
+                        .padding(isCompact ? 16 : 20)
                     }
                     .refreshable {
                         await refreshMemos()
                     }
                     .onChange(of: appState.scrollToMemoID) { _, newValue in
                         if let id = newValue {
-                            withAnimation {
+                            withAnimation(LiquidGlassTheme.animation.adaptive(LiquidGlassTheme.animation.easeInOut, reduceMotion: reduceMotion)) {
                                 proxy.scrollTo(id, anchor: .top)
                             }
-                            // Reset after scroll
                             appState.scrollToMemoID = nil
                         }
                     }
                 }
             }
+        }
+        .searchable(
+            text: $appState.searchText,
+            isPresented: $isSearchPresented,
+            prompt: String(localized: "Search ideas, tags, keywords...", comment: "Search bar placeholder")
+        )
+        .onReceive(NotificationCenter.default.publisher(for: .focusSearch)) { _ in
+            isSearchPresented = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .focusQuickCapture)) { _ in
+            isQuickCaptureEditorFocused = true
         }
         .fileImporter(
             isPresented: $showQuickFilePicker,
@@ -240,46 +247,53 @@ struct MemoListView: View {
         }
         .navigationTitle(String(localized: "Timeline", comment: "Navigation title for the main list view"))
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                HStack(spacing: 12) {
-                    
-                    Button {
-                        showSyncQueue.toggle()
-                    } label: {
-                        Image(systemName: SyncEngine.shared.isSyncing ? "arrow.triangle.2.circlepath.icloud.fill" : "icloud.and.arrow.up")
-                            .symbolEffect(.bounce, value: SyncEngine.shared.isSyncing)
-                    }
-                    .help(String(localized: "Sync Queue", comment: "Help text for sync queue button"))
-                    .popover(isPresented: $showSyncQueue, arrowEdge: .bottom) {
-                        SyncQueueView()
-                            .frame(width: 350, height: 450)
-                    }
-
-                    Button {
-                        Task {
-                            await refreshMemos()
-                        }
-                    } label: {
-                        Group {
-                            if appState.isLoading {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Image(systemName: "arrow.clockwise")
-                            }
-                        }
-                    }
-                    .disabled(appState.isLoading)
-                    .help(String(localized: "Refresh", comment: "Help text for refresh button"))
-
-
-                    Button {
-                        showComposeSheet = true
-                    } label: {
-                        Image(systemName: "square.and.pencil")
-                    }
-                    .help(String(localized: "Compose (⌘N)", comment: "Help text for compose button"))
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    showSyncQueue.toggle()
+                } label: {
+                    Image(systemName: SyncEngine.shared.isSyncing ? "arrow.triangle.2.circlepath.icloud.fill" : "icloud.and.arrow.up")
+                        .symbolEffect(.bounce, value: SyncEngine.shared.isSyncing)
                 }
+                .help(String(localized: "Sync Queue", comment: "Help text for sync queue button"))
+                .accessibilityLabel(String(localized: "Sync Queue", comment: "Accessibility label for sync queue button"))
+                .popover(isPresented: $showSyncQueue, arrowEdge: .bottom) {
+                    SyncQueueView()
+                        .frame(width: 350, height: 450)
+                }
+
+                Button {
+                    Task {
+                        await refreshMemos()
+                    }
+                } label: {
+                    if appState.isLoading {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                }
+                .disabled(appState.isLoading)
+                .help(String(localized: "Refresh", comment: "Help text for refresh button"))
+                .accessibilityLabel(String(localized: "Refresh Memos", comment: "Accessibility label for refresh button"))
+
+                Button {
+                    showComposeSheet = true
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                }
+                .help(String(localized: "Compose (⌘N)", comment: "Help text for compose button"))
+                .accessibilityLabel(String(localized: "New Memo", comment: "Accessibility label for compose button"))
+
+                #if os(macOS)
+                Button {
+                    NotificationCenter.default.post(name: .toggleInspector, object: nil)
+                } label: {
+                    Image(systemName: "sidebar.trailing")
+                }
+                .help(String(localized: "Toggle Calendar & Tag Inspector", comment: "Help text for inspector toggle"))
+                .accessibilityLabel(String(localized: "Toggle Inspector", comment: "Accessibility label for inspector toggle"))
+                #endif
             }
         }
         .background(LiquidGlassTheme.colors.background)
@@ -289,9 +303,15 @@ struct MemoListView: View {
         .sheet(isPresented: $showComposeSheet) {
             ComposeMemoView()
         }
+        .onChange(of: appState.sidebarSelection) { _, _ in
+            displayedMemoCount = pageSize
+        }
+        .onChange(of: appState.searchText) { _, _ in
+            displayedMemoCount = pageSize
+        }
         .onAppear {
-            if displayedMemoCount == 0 {
-                displayedMemoCount = 50
+            if displayedMemoCount < pageSize {
+                displayedMemoCount = pageSize
             }
         }
     }
@@ -434,6 +454,9 @@ struct MemoListView: View {
                             )
                     }
                     .menuStyle(.borderlessButton)
+                    #if os(macOS)
+                    .menuIndicator(.hidden)
+                    #endif
                     .popover(isPresented: $showQuickMemoPicker) {
                         MemoPicker(onSelect: { memo in
                             quickCaptureText += " [Memo](\(memo.name))"
@@ -469,46 +492,28 @@ struct MemoListView: View {
                             if isQuickCaptureSaving {
                                 ProgressView()
                                     .controlSize(.small)
-                                    .frame(width: 70, height: 28)
                             } else {
                                 Text(
                                     String(
                                         localized: "Save",
                                         comment: "Button text for quick capture save"))
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(.white)
-                                    .frame(height: 28)
-                                    .padding(.horizontal, 14)
                             }
                         }
-                        .background(
-                            Capsule()
-                                .fill(LiquidGlassTheme.colors.accent)
-                                .overlay(Capsule().fill(.white.opacity(0.15)))
-                        )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
+                    .controlSize(.small)
                     .disabled(quickCaptureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isQuickCaptureSaving)
                     .keyboardShortcut("s", modifiers: .command)
+                    .accessibilityLabel(String(localized: "Save Memo", comment: "Accessibility label for quick capture save"))
                 }
             }
-            .padding(16)
-            .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(LiquidGlassTheme.colors.cardFill(isHovered: false, colorScheme: colorScheme))
-                        .glassEffect()
-                }
-                .shadow(color: .black.opacity(0.08), radius: 12, x: 0, y: 4)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(LiquidGlassTheme.colors.border.opacity(0.4), lineWidth: 0.5)
-                )
-            )
+            .padding(14)
+            .adaptiveControlSurface(cornerRadius: 14)
         }
         .onChange(of: locationManager.location, initial: false) { _, newLocation in
             if let newLocation = newLocation, locationManager.lastRequestID == quickCaptureRequestID {
-                withAnimation(LiquidGlassTheme.animation.spring) {
+                withAnimation(LiquidGlassTheme.animation.adaptive(LiquidGlassTheme.animation.spring, reduceMotion: reduceMotion)) {
                     quickCaptureLocation = newLocation
                 }
             }
@@ -516,31 +521,22 @@ struct MemoListView: View {
     }
 
     private var emptyStateView: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "note.text")
-                .font(.system(size: 48, weight: .light))
-                .foregroundColor(LiquidGlassTheme.colors.tertiaryText)
-
-            VStack(spacing: 8) {
-                Text(String(localized: "No Memos Yet", comment: "Title for empty state view"))
-                    .font(LiquidGlassTheme.typography.title3)
-                    .foregroundColor(LiquidGlassTheme.colors.secondaryText)
-
-                Text(String(localized: "Capture your thoughts first, organize later", comment: "Description for empty state view"))
-                    .font(LiquidGlassTheme.typography.subheadline)
-                    .foregroundColor(LiquidGlassTheme.colors.tertiaryText)
-            }
-
+        ContentUnavailableView {
+            Label(
+                String(localized: "No Memos Yet", comment: "Title for empty state view"),
+                systemImage: "note.text"
+            )
+        } description: {
+            Text(String(localized: "Capture your thoughts first, organize later", comment: "Description for empty state view"))
+        } actions: {
             Button {
                 showComposeSheet = true
             } label: {
                 Label(String(localized: "Open Full Editor", comment: "Button text to open full compose view"), systemImage: "square.and.pencil")
-                    .font(LiquidGlassTheme.typography.callout)
             }
             .buttonStyle(.borderedProminent)
-            .padding(.top, 8)
         }
-        .frame(maxWidth: .infinity, minHeight: 320)
+        .frame(maxWidth: .infinity, minHeight: 300)
     }
 
     private func pinnedSection(_ pinned: [Memo]) -> some View {
@@ -561,7 +557,7 @@ struct MemoListView: View {
         }
     }
 
-    private func memosSection(_ memos: [Memo]) -> some View {
+    private func memosSection(_ memos: [Memo], totalFilteredCount: Int, hasMore: Bool) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeader(title: String(localized: "Timeline", comment: "Section header for the timeline of memos"))
 
@@ -580,30 +576,28 @@ struct MemoListView: View {
                             .buttonStyle(.plain)
                             .id(memo.name)
                             .onAppear {
-                                // 触发分页加载
-                                loadMoreMemosIfNeeded(currentMemo: memo, allFilteredMemos: memos)
+                                loadMoreMemosIfNeeded(
+                                    currentMemo: memo,
+                                    visibleMemos: memos,
+                                    totalCount: totalFilteredCount
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // 显示加载更多提示
-            if memos.count >= displayedMemoCount && displayedMemoCount < maxDisplayCount {
+            if hasMore {
                 HStack {
                     Spacer()
-                    Text(String(localized: "Scroll to load more...", comment: "Hint for loading more memos"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                    Spacer()
-                }
-                .padding(.top, 8)
-            } else if displayedMemoCount >= maxDisplayCount {
-                HStack {
-                    Spacer()
-                    Text(String(format: String(localized: "Showing first %lld memos. Use search to narrow results.", comment: "Hint when max memos reached"), maxDisplayCount))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Button {
+                        displayedMemoCount = min(totalFilteredCount, displayedMemoCount + pageSize)
+                    } label: {
+                        Text(String(localized: "Load More", comment: "Button to load next page of memos"))
+                            .font(LiquidGlassTheme.typography.caption)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
                     Spacer()
                 }
                 .padding(.top, 8)
@@ -797,6 +791,7 @@ struct MemoListView: View {
             // In SwiftData, we don't manually assign to an array. 
             // We just let the Query refresh.
         } catch {
+            appState.reportRemoteFailure(error)
             appState.errorMessage = error.localizedDescription
         }
     }
@@ -843,30 +838,35 @@ private struct DaySectionHeader: View {
 struct MemoCard: View {
     @Environment(AppState.self) var appState: AppState
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let memo: Memo
     var onEdit: () -> Void
 
     @State private var isHovered = false
-    @State private var showActions = false
+    @State private var showDeleteConfirmation = false
     @State private var quickLookURL: URL?
     @State private var showMapPopover = false
+
+    private var isSelected: Bool {
+        appState.selectedMemoForDetail?.id == memo.id
+    }
 
     var body: some View {
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .phone {
-            NavigationLink(destination: MemoDetailView(memo: memo).onAppear {
-                appState.selectedMemoForDetail = memo
-            }) {
+            NavigationLink(destination: MemoDetailView(memo: memo)) {
                 cardContent
             }
             .buttonStyle(.plain)
+            .contextMenu { memoActionButtons }
         } else {
             cardContent
                 .onTapGesture {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    withAnimation(LiquidGlassTheme.animation.adaptive(LiquidGlassTheme.animation.spring, reduceMotion: reduceMotion)) {
                         appState.selectedMemoForDetail = memo
                     }
                 }
+                .contextMenu { memoActionButtons }
         }
         #else
         cardContent
@@ -874,10 +874,11 @@ struct MemoCard: View {
                 onEdit()
             }
             .onTapGesture {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                withAnimation(LiquidGlassTheme.animation.adaptive(LiquidGlassTheme.animation.spring, reduceMotion: reduceMotion)) {
                     appState.selectedMemoForDetail = memo
                 }
             }
+            .contextMenu { memoActionButtons }
         #endif
     }
     
@@ -913,150 +914,159 @@ struct MemoCard: View {
             }
         }
         .padding(16)
-        .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(LiquidGlassTheme.colors.cardFill(isHovered: isHovered, colorScheme: colorScheme))
-                    .glassEffect()
-            }
-            .shadow(
-                color: .black.opacity(isHovered ? 0.12 : 0.05), radius: isHovered ? 16 : 10, x: 0,
-                y: isHovered ? 6 : 3)
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(
-                        isHovered
-                            ? LiquidGlassTheme.colors.accent.opacity(0.5)
-                            : LiquidGlassTheme.colors.border.opacity(0.35),
-                        lineWidth: 0.5
-                    )
-            )
-        )
+        .contentCardSurface(isSelected: isSelected, isHovered: isHovered, cornerRadius: 12)
+        #if os(macOS)
         .onHover { hovering in
-            withAnimation(LiquidGlassTheme.animation.easeOut) {
+            withAnimation(LiquidGlassTheme.animation.adaptive(LiquidGlassTheme.animation.easeOut, reduceMotion: reduceMotion)) {
                 isHovered = hovering
-                showActions = hovering
             }
         }
+        #endif
         .quickLookPreview($quickLookURL)
+        .confirmationDialog(
+            String(localized: "Delete Memo?", comment: "Delete memo confirmation title"),
+            isPresented: $showDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(String(localized: "Delete", comment: "Confirm delete memo action"), role: .destructive) {
+                deleteMemo()
+            }
+            Button(String(localized: "Cancel", comment: "Cancel delete memo"), role: .cancel) {}
+        } message: {
+            Text(String(localized: "This memo and its comments will be permanently deleted.", comment: "Delete memo confirmation message"))
+        }
+    }
+
+    @ViewBuilder
+    private var memoActionButtons: some View {
+        Button {
+            togglePin()
+        } label: {
+            Label(
+                memo.pinned
+                    ? String(localized: "Unpin", comment: "Context menu item to unpin memo")
+                    : String(localized: "Pin", comment: "Context menu item to pin memo"),
+                systemImage: memo.pinned ? "pin.slash" : "pin")
+        }
+
+        Button {
+            onEdit()
+        } label: {
+            Label(
+                String(localized: "Edit", comment: "Context menu item to edit memo"),
+                systemImage: "pencil")
+        }
+
+        Button {
+            Task {
+                if memo.state == .archived {
+                    await appState.unarchiveMemo(memo)
+                } else {
+                    await appState.archiveMemo(memo)
+                }
+            }
+        } label: {
+            Label(
+                memo.state == .archived
+                    ? String(localized: "Restore", comment: "Context menu item to restore memo")
+                    : String(localized: "Archive", comment: "Context menu item to archive memo"),
+                systemImage: memo.state == .archived ? "arrow.up.bin" : "archivebox")
+        }
+
+        Button {
+            copyContent()
+        } label: {
+            Label(
+                String(
+                    localized: "Copy Content",
+                    comment: "Context menu item to copy memo content"),
+                systemImage: "doc.on.doc")
+        }
+
+        Button {
+            copyLink()
+        } label: {
+            Label(
+                String(
+                    localized: "Copy Link",
+                    comment: "Context menu item to copy memo link"),
+                systemImage: "link")
+        }
+
+        Divider()
+
+        Button(role: .destructive) {
+            showDeleteConfirmation = true
+        } label: {
+            Label(
+                String(localized: "Delete", comment: "Context menu item to delete memo"),
+                systemImage: "trash")
+        }
     }
 
     private var headerView: some View {
         HStack(alignment: .center, spacing: 8) {
             Text(memo.relativeCreatedAtDescription)
                 .font(LiquidGlassTheme.typography.caption)
-                .foregroundColor(LiquidGlassTheme.colors.tertiaryText)
+                .monospacedDigit()
+                .foregroundStyle(LiquidGlassTheme.colors.secondaryText)
 
             if memo.pinned {
                 Image(systemName: "pin.fill")
-                    .font(.system(size: 10))
-                    .foregroundColor(.yellow)
+                    .font(LiquidGlassTheme.typography.caption2)
+                    .foregroundStyle(LiquidGlassTheme.colors.warning)
+                    .accessibilityLabel(String(localized: "Pinned", comment: "Accessibility label for pinned icon"))
             }
 
             Image(systemName: memo.visibility.icon)
-                .font(.system(size: 10))
-                .foregroundColor(LiquidGlassTheme.colors.tertiaryText)
+                .font(LiquidGlassTheme.typography.caption2)
+                .foregroundStyle(LiquidGlassTheme.colors.tertiaryText)
+                .accessibilityLabel(memo.visibility.displayName)
 
             if memo.isPendingSync {
                 Image(systemName: "icloud.and.arrow.up")
-                    .font(.system(size: 10))
-                    .foregroundColor(LiquidGlassTheme.colors.accent)
-                    .help(
-                        String(
-                            localized: "Pending Sync", comment: "Tooltip for pending sync status"))
+                    .font(LiquidGlassTheme.typography.caption2)
+                    .foregroundStyle(LiquidGlassTheme.colors.accent)
+                    .help(String(localized: "Pending Sync", comment: "Tooltip for pending sync status"))
+                    .accessibilityLabel(String(localized: "Pending Sync", comment: "Accessibility label for pending sync"))
             }
 
             if memo.commentCount > 0 {
                 HStack(spacing: 3) {
                     Image(systemName: "bubble.left")
-                        .font(.system(size: 10))
+                        .font(LiquidGlassTheme.typography.caption2)
                     Text(memo.commentCount, format: .number)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(LiquidGlassTheme.typography.caption2.weight(.medium))
+                        .monospacedDigit()
                 }
-                .foregroundColor(LiquidGlassTheme.colors.secondaryText)
+                .foregroundStyle(LiquidGlassTheme.colors.secondaryText)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(
                     Capsule()
-                        .fill(LiquidGlassTheme.colors.secondaryBackground.opacity(0.5))
+                        .fill(LiquidGlassTheme.colors.tertiaryBackground)
                 )
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(String(localized: "\(memo.commentCount) comments", comment: "Accessibility label for comment count"))
             }
 
             Spacer()
 
             Menu {
-                Button {
-                    togglePin()
-                } label: {
-                    Label(
-                        memo.pinned
-                            ? String(localized: "Unpin", comment: "Context menu item to unpin memo")
-                            : String(localized: "Pin", comment: "Context menu item to pin memo"),
-                        systemImage: memo.pinned ? "pin.slash" : "pin")
-                }
-
-                Button {
-                    onEdit()
-                } label: {
-                    Label(
-                        String(localized: "Edit", comment: "Context menu item to edit memo"),
-                        systemImage: "pencil")
-                }
-                
-                Button {
-                    Task {
-                        if memo.state == .archived {
-                            await appState.unarchiveMemo(memo)
-                        } else {
-                            await appState.archiveMemo(memo)
-                        }
-                    }
-                } label: {
-                    Label(
-                        memo.state == .archived
-                            ? String(localized: "Restore", comment: "Context menu item to restore memo")
-                            : String(localized: "Archive", comment: "Context menu item to archive memo"),
-                        systemImage: memo.state == .archived ? "arrow.up.bin" : "archivebox")
-                }
-                
-                Button {
-                    copyContent()
-                } label: {
-                    Label(
-                        String(
-                            localized: "Copy Content",
-                            comment: "Context menu item to copy memo content"),
-                        systemImage: "doc.on.doc")
-                }
-
-                Button {
-                    copyLink()
-                } label: {
-                    Label(
-                        String(
-                            localized: "Copy Link",
-                            comment: "Context menu item to copy memo link"),
-                        systemImage: "link")
-                }
-
-                Divider()
-
-                Button(role: .destructive) {
-                    deleteMemo()
-                } label: {
-                    Label(
-                        String(localized: "Delete", comment: "Context menu item to delete memo"),
-                        systemImage: "trash")
-                }
+                memoActionButtons
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(LiquidGlassTheme.colors.tertiaryText)
-                    .frame(width: 24, height: 24)
+                    .font(LiquidGlassTheme.typography.caption.weight(.semibold))
+                    .foregroundStyle(LiquidGlassTheme.colors.secondaryText)
+                    .frame(minWidth: 28, minHeight: 28)
                     .contentShape(Rectangle())
             }
+            #if os(macOS)
             .menuStyle(.borderlessButton)
-            .opacity(isHovered ? 1 : 0.6)
+            .menuIndicator(.hidden)
+            .opacity(isHovered || isSelected ? 1 : 0.72)
+            #endif
+            .accessibilityLabel(String(localized: "Memo Actions", comment: "Accessibility label for memo action menu"))
         }
     }
 

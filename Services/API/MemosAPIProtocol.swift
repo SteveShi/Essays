@@ -1,5 +1,46 @@
 import Foundation
 
+/// 防止跨源重定向时泄露 `Authorization` 请求头。
+private final class MemosAPIRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        var redirectedRequest = request
+        if !Self.isSameOrigin(task.originalRequest?.url, redirectedRequest.url) {
+            redirectedRequest.setValue(nil, forHTTPHeaderField: "Authorization")
+        }
+        completionHandler(redirectedRequest)
+    }
+
+    private static func isSameOrigin(_ lhs: URL?, _ rhs: URL?) -> Bool {
+        guard let lhs, let rhs else { return false }
+        guard let lhsOrigin = normalizedOrigin(of: lhs),
+              let rhsOrigin = normalizedOrigin(of: rhs) else {
+            return false
+        }
+        return lhsOrigin == rhsOrigin
+    }
+
+    private static func normalizedOrigin(of url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(),
+              let host = url.host?.lowercased() else {
+            return nil
+        }
+        let defaultPort: Int
+        switch scheme {
+        case "https": defaultPort = 443
+        case "http": defaultPort = 80
+        default: return nil
+        }
+        let port = url.port ?? defaultPort
+        return "\(scheme)://\(host):\(port)"
+    }
+}
+
 /// 配置好的 URLSession，带有超时控制
 extension URLSession {
     static let memosAPI: URLSession = {
@@ -8,7 +49,12 @@ extension URLSession {
         config.timeoutIntervalForResource = 60 // 60秒资源超时
         config.waitsForConnectivity = true
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: config)
+        config.tlsMinimumSupportedProtocolVersion = .TLSv12
+        return URLSession(
+            configuration: config,
+            delegate: MemosAPIRedirectDelegate(),
+            delegateQueue: nil
+        )
     }()
 }
 
@@ -51,8 +97,27 @@ struct LocationDTO: Sendable {
 }
 
 
+/// 数据传输对象：服务端实例 AI 能力（Memos 26.11.3+）
+struct InstanceAIFeaturesDTO: Sendable, Equatable, Decodable {
+    let transcription: Bool
+    let tagSuggestions: Bool
+
+    init(transcription: Bool = false, tagSuggestions: Bool = false) {
+        self.transcription = transcription
+        self.tagSuggestions = tagSuggestions
+    }
+}
+
+/// 数据传输对象：实例基础配置与能力（GET /api/instance/profile）
+struct InstanceProfileDTO: Sendable, Equatable {
+    let version: String
+    let instanceURL: String?
+    let aiFeatures: InstanceAIFeaturesDTO
+}
+
 protocol MemosAPIProtocol: Sendable {
     func checkServerStatus() async throws -> String
+    func fetchInstanceProfile() async throws -> InstanceProfileDTO
     func signIn(username: String, password: String) async throws -> (user: User, accessToken: String?)
     func getCurrentUser() async throws -> User
     func fetchMemos() async throws -> [Memo]
@@ -72,6 +137,7 @@ protocol MemosAPIProtocol: Sendable {
     
     
     func uploadAttachment(data: Data, filename: String, mimeType: String) async throws -> Attachment
+    func deleteAttachment(attachmentName: String) async throws
     
     
     func archiveMemo(memoName: String) async throws -> Memo
@@ -80,6 +146,7 @@ protocol MemosAPIProtocol: Sendable {
 
     func fetchComments(parentId: String) async throws -> [Memo]
     func createComment(parentId: String, content: String, visibility: MemoVisibility) async throws -> Memo
+    func suggestTags(content: String, candidateTags: [String]) async throws -> [String]
 }
 
 /// 跨 Memos API 版本共享的 JSON 解码器。
