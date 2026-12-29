@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.1] - 2026-12-30
+
+### Changed
+- ⚡ **True Flat Timeline Virtualization & Stable Row Identities**: Replaced random `UUID()` day-group identifiers and nested eager `VStack` containers with a flattened `LazyVStack` timeline (`MemoTimelineBuilder`), eliminating full-list teardowns on state updates and enabling `O(1)` pagination preloading and auto-expanding jump-to-memo scrolling.
+- 🗄️ **Zero-N+1 Card Rendering & Isolated State Subscriptions**: Replaced per-card synchronous SwiftData queries (`commentCount` and `validRelations`) with a single-pass batch snapshot per timeline update; extracted `QuickCaptureBar` and separated selection tracking so typing or switching the active memo only redraws affected views, and conformed `MemoCard` and `MemoMarkdownContent` to Swift 6 `nonisolated Equatable`.
+- 🖼️ **In-Memory Thumbnail Cache & Off-Main-Thread Downsampling**: Added an `NSCache`-backed `CGImage` memory cache and `ImageIO` background thumbnail downsampling to `AuthAsyncImage` (cleared together with disk cache), removing placeholder flicker and redundant full-resolution image decoding during timeline scrolling.
+
+---
+
+### Chinese
+
+### 变更
+- ⚡ **时间轴扁平化虚拟滚动与稳定行标识**：修复日期分组每次重算生成随机 `UUID()` 及内嵌非懒加载 `VStack` 导致的整表销毁重建问题，将时间轴重构为确定性 ID 的单层扁平 `LazyVStack`（`MemoTimelineBuilder`），并将分页触发优化为 `O(1)` 索引判断、支持跨页自动扩窗跳转。
+- 🗄️ **消除卡片 N+1 数据库查询与重绘风暴**：将单卡渲染期重复触发的同步 SwiftData 查询（`commentCount` 与 `validRelations`）合并为单遍内存批量汇总；拆分独立的 `QuickCaptureBar` 并隔离选中态订阅，使快速记录输入与切换选中仅重绘受影响视图，同时为 `MemoCard` 与 `MemoMarkdownContent` 补齐 Swift 6 `nonisolated Equatable` 优化。
+- 🖼️ **缩略图内存缓存与后台下采样**：为 `AuthAsyncImage` 新增基于 `NSCache` 的 `CGImage` 内存缓存与 `ImageIO` 后台按目标尺寸下采样解码（随磁盘缓存清理同步清空），消除时间轴来回滚动时的占位闪烁与重复原图解码开销。
+
+---
+
 ## [3.1.0] - 2026-12-29
 
 ### Added

@@ -1,44 +1,95 @@
 import SwiftUI
 import Foundation
 import CryptoKit
+import CoreGraphics
+import ImageIO
+
+private final class DecodedCGImageBox: @unchecked Sendable {
+    let cgImage: CGImage
+
+    init(_ cgImage: CGImage) {
+        self.cgImage = cgImage
+    }
+}
+
+final class DecodedImageCache: @unchecked Sendable {
+    static let shared = DecodedImageCache()
+
+    private let cache: NSCache<NSString, DecodedCGImageBox> = {
+        let cache = NSCache<NSString, DecodedCGImageBox>()
+        cache.countLimit = 120
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
+
+    func image(forKey key: String) -> CGImage? {
+        cache.object(forKey: key as NSString)?.cgImage
+    }
+
+    func setImage(_ image: CGImage, forKey key: String) {
+        let cost = max(1, image.bytesPerRow * image.height)
+        cache.setObject(DecodedCGImageBox(image), forKey: key as NSString, cost: cost)
+    }
+
+    func removeAll() {
+        cache.removeAllObjects()
+    }
+}
 
 /// 遵循 MoeMemos 模式的带鉴权图片加载组件。
 ///
 /// 核心优化：
-/// 1. 所有磁盘 I/O 均在后台线程执行，防止主线程卡死。
-/// 2. 使用原生 AsyncImage 处理 file:// URL，规避多线程解码崩溃。
+/// 1. 所有磁盘 I/O 与图片下采样解码均在后台线程执行，防止主线程卡死。
+/// 2. 命中进程内 NSCache 时首帧直接渲染，消除时间轴回滚时的占位闪烁。
 struct AuthAsyncImage<Content: View, Placeholder: View>: View {
     let urls: [URL]
+    let targetPixelSize: CGSize?
     let content: (Image) -> Content
     let placeholder: () -> Placeholder
 
-    @State private var localURL: URL?
+    private let cacheKey: String
+
+    @State private var decodedImage: CGImage?
+    @State private var fallbackLocalURL: URL?
     @State private var hasFailed = false
 
     init(
         url: URL?,
+        targetPixelSize: CGSize? = nil,
         @ViewBuilder content: @escaping (Image) -> Content,
         @ViewBuilder placeholder: @escaping () -> Placeholder
     ) {
-        self.urls = url.map { [$0] } ?? []
+        let resolved = url.map { [$0] } ?? []
+        let key = Self.makeCacheKey(urls: resolved, targetPixelSize: targetPixelSize)
+        self.urls = resolved
+        self.targetPixelSize = targetPixelSize
         self.content = content
         self.placeholder = placeholder
+        self.cacheKey = key
+        self._decodedImage = State(initialValue: DecodedImageCache.shared.image(forKey: key))
     }
 
     init(
         urls: [URL],
+        targetPixelSize: CGSize? = nil,
         @ViewBuilder content: @escaping (Image) -> Content,
         @ViewBuilder placeholder: @escaping () -> Placeholder
     ) {
+        let key = Self.makeCacheKey(urls: urls, targetPixelSize: targetPixelSize)
         self.urls = urls
+        self.targetPixelSize = targetPixelSize
         self.content = content
         self.placeholder = placeholder
+        self.cacheKey = key
+        self._decodedImage = State(initialValue: DecodedImageCache.shared.image(forKey: key))
     }
 
     var body: some View {
         Group {
-            if let localURL = localURL {
-                AsyncImage(url: localURL) { phase in
+            if let decodedImage {
+                content(Image(decorative: decodedImage, scale: 1.0))
+            } else if let fallbackLocalURL {
+                AsyncImage(url: fallbackLocalURL) { phase in
                     switch phase {
                     case .success(let image):
                         content(image)
@@ -55,32 +106,59 @@ struct AuthAsyncImage<Content: View, Placeholder: View>: View {
                 placeholder()
             } else {
                 placeholder()
-                    .task {
-                        // 显式异步执行磁盘与下载逻辑，防止阻塞 MainActor
-                        await prepareLocalURL()
+                    .task(id: cacheKey) {
+                        await loadImage()
                     }
             }
         }
     }
 
-    private func prepareLocalURL() async {
-        guard !urls.isEmpty else {
-            await MainActor.run {
-                self.hasFailed = true
-            }
+    private func loadImage() async {
+        if let cached = DecodedImageCache.shared.image(forKey: cacheKey) {
+            self.decodedImage = cached
             return
         }
 
-        // 调用静态助手方法在非隔离上下文中执行 I/O
-        if let resultURL = await ImageStorageHelper.shared.ensureLocalImage(for: urls) {
-            await MainActor.run {
-                self.localURL = resultURL
-            }
-        } else {
-            await MainActor.run {
-                self.hasFailed = true
-            }
+        guard !urls.isEmpty else {
+            self.hasFailed = true
+            return
         }
+
+        guard let localURL = await ImageStorageHelper.shared.ensureLocalImage(for: urls) else {
+            self.hasFailed = true
+            return
+        }
+
+        let ext = localURL.pathExtension.lowercased()
+        if ext == "gif" || ext == "svg" {
+            self.fallbackLocalURL = localURL
+            return
+        }
+
+        let maxPixelDimension = Self.maxPixelDimension(from: targetPixelSize)
+        if let cgImage = await ImageStorageHelper.shared.decodeCGImage(
+            from: localURL,
+            maxPixelSize: maxPixelDimension
+        ) {
+            DecodedImageCache.shared.setImage(cgImage, forKey: cacheKey)
+            self.decodedImage = cgImage
+        } else {
+            self.fallbackLocalURL = localURL
+        }
+    }
+
+    private static func maxPixelDimension(from size: CGSize?) -> Int? {
+        guard let size else { return nil }
+        let dimension = Int(ceil(max(size.width, size.height)))
+        return dimension > 0 ? dimension : nil
+    }
+
+    private static func makeCacheKey(urls: [URL], targetPixelSize: CGSize?) -> String {
+        let joined = urls.map(\.absoluteString).joined(separator: "|")
+        if let maxDim = maxPixelDimension(from: targetPixelSize) {
+            return "\(joined)#\(maxDim)"
+        }
+        return joined
     }
 }
 
@@ -165,6 +243,7 @@ actor ImageStorageHelper {
     }
 
     func clearCache() {
+        DecodedImageCache.shared.removeAll()
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: cacheDir,
             includingPropertiesForKeys: nil
@@ -174,6 +253,38 @@ actor ImageStorageHelper {
         for file in files {
             try? FileManager.default.removeItem(at: file)
         }
+    }
+
+    nonisolated static func decodeCGImageSync(from url: URL, maxPixelSize: Int?) -> CGImage? {
+        let sourceOptions: [CFString: Any] = [
+            kCGImageSourceShouldCache: false
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else {
+            return nil
+        }
+
+        if let maxPixelSize, maxPixelSize > 0 {
+            let thumbnailOptions: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+            ]
+            if let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary) {
+                return thumbnail
+            }
+        }
+
+        let fullOptions: [CFString: Any] = [
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        return CGImageSourceCreateImageAtIndex(source, 0, fullOptions as CFDictionary)
+    }
+
+    func decodeCGImage(from url: URL, maxPixelSize: Int?) async -> CGImage? {
+        await Task.detached(priority: .userInitiated) {
+            Self.decodeCGImageSync(from: url, maxPixelSize: maxPixelSize)
+        }.value
     }
 
     func ensureLocalImage(for urls: [URL]) async -> URL? {

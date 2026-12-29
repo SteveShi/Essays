@@ -2,8 +2,12 @@ import SwiftUI
 import MarkdownView
 
 /// 对 mudkipme/MarkdownView 库的轻量封装
-struct MemoMarkdownContent: View {
+struct MemoMarkdownContent: View, Equatable {
     let content: String
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.content == rhs.content
+    }
 
     var body: some View {
         MarkdownView(content)

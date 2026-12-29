@@ -8,73 +8,341 @@ import SwiftData
 import AppKit
 #endif
 
-struct MemoListView: View {
-    @Environment(AppState.self) var appState: AppState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showComposeSheet = false
-    @State private var showSyncQueue = false
-    @State private var showAIAssistant = false
-    @State private var aiMemoTarget: Memo?
-    @State private var isSearchPresented = false
-    @State private var memoToEdit: Memo?
+// MARK: - Timeline Data Snapshots & Pure Builder
 
-    @State private var quickCaptureText: String = ""
-    @State private var quickCaptureVisibility: MemoVisibility = .private
-    @State private var isQuickCaptureSaving = false
-    @State private var quickCaptureRequestID: UUID?
-    @State private var quickCaptureAttachments: [Attachment] = []
-    @State private var quickCaptureLocation: Location? = nil
-    @State private var showQuickMemoPicker = false
-    @State private var showQuickCamera = false
-    @State private var isQuickUploading = false
-    @FocusState private var isQuickCaptureEditorFocused: Bool
-    @AppStorage("enableAIFeatures") private var enableAIFeatures = true
-    @AppStorage("editorFontSize") private var editorFontSize: Double = 14
-    @State private var aiAvailabilityState: AIAssistantAvailabilityState = .currentSync
+struct MemoAttachmentSnapshot: Identifiable, Equatable, Sendable {
+    let id: String
+    let filename: String
+    let isImage: Bool
+    let resolvedURLs: [URL]
+}
 
-    @Query(sort: \Memo.createdAt, order: .reverse) private var allMemos: [Memo]
+struct MemoLocationSnapshot: Equatable, Sendable {
+    let placeholder: String?
+    let latitude: Double
+    let longitude: Double
+}
 
-    // 渐进式分页加载（无硬上限）
-    @State private var displayedMemoCount: Int = 50
-    private let pageSize: Int = 50
-    private let preloadThreshold: Int = 15
+struct MemoRelationPreview: Identifiable, Equatable, Sendable {
+    let id: String
+    let targetName: String
+    let shortId: String
+    let previewText: String?
+}
 
-    private var locationManager = LocationManager.shared
+struct MemoCardSnapshot: Identifiable, Equatable, Sendable {
+    let id: String
+    let truncatedContent: String
+    let relativeCreatedAt: String
+    let pinned: Bool
+    let state: MemoState
+    let visibility: MemoVisibility
+    let isPendingSync: Bool
+    let isLocalMode: Bool
+    let canOpenAI: Bool
+    let commentCount: Int
+    let tags: [String]
+    let attachments: [MemoAttachmentSnapshot]
+    let location: MemoLocationSnapshot?
+    let outgoingRelations: [MemoRelationPreview]
+    let incomingRelations: [MemoRelationPreview]
+}
 
-    private func computeAllFilteredMemos() -> [Memo] {
-        let base = baseMemosForActiveAccount()
-        let sidebarFiltered = applySidebarSelectionFilter(base, selection: appState.sidebarSelection)
-        let keywordTerms = keywordTerms(from: appState.searchText)
-        return applyKeywordFilter(sidebarFiltered, terms: keywordTerms)
-    }
+enum TimelineRow: Identifiable {
+    case pinnedHeader
+    case timelineHeader(hasPinnedAbove: Bool)
+    case dayHeader(date: Date, isFirst: Bool)
+    case memo(snapshot: MemoCardSnapshot, memo: Memo, visibleIndex: Int?)
+    case loadMore
 
-    /// 滚动接近底部且确有更多未加载条目时，递增分页窗口
-    private func loadMoreMemosIfNeeded(currentMemo memo: Memo, visibleMemos: [Memo], totalCount: Int) {
-        guard totalCount > displayedMemoCount else { return }
-        guard let index = visibleMemos.firstIndex(where: { $0.id == memo.id }) else { return }
-        let triggerIndex = max(0, visibleMemos.count - preloadThreshold)
-        if index >= triggerIndex {
-            displayedMemoCount = min(totalCount, displayedMemoCount + pageSize)
+    var id: String {
+        switch self {
+        case .pinnedHeader:
+            return "header_pinned"
+        case .timelineHeader:
+            return "header_timeline"
+        case .dayHeader(let date, _):
+            return "day_\(Int(date.timeIntervalSince1970))"
+        case .memo(let snapshot, _, _):
+            return snapshot.id
+        case .loadMore:
+            return "footer_load_more"
         }
     }
+}
 
-    private func baseMemosForActiveAccount() -> [Memo] {
-        allMemos.filter {
-            appState.matchesActiveAccount(accountID: $0.accountID, memoName: $0.name)
+struct MemoTimelineResult {
+    let rows: [TimelineRow]
+    let totalFilteredCount: Int
+    let visibleTimelineCount: Int
+    let filteredMemoIndexByID: [String: Int]
+    let hasMore: Bool
+    let isEmpty: Bool
+}
+
+@MainActor
+enum MemoTimelineBuilder {
+    static func build(
+        allMemos: [Memo],
+        allRelations: [Relation],
+        sidebarSelection: AppState.SidebarSelection?,
+        searchText: String,
+        displayedMemoCount: Int,
+        isLocalMode: Bool,
+        serverURL: String,
+        canOpenAI: Bool,
+        memosByName: [String: Memo],
+        matchesActiveAccount: (String?, String?) -> Bool,
+        calendar: Calendar = .current
+    ) -> MemoTimelineResult {
+        let base = allMemos.filter {
+            !$0.isDeleted
+                && matchesActiveAccount($0.accountID, $0.name)
                 && !$0.isSystemCommentMemo
         }
+        let sidebarFiltered = applySidebarSelectionFilter(
+            base,
+            selection: sidebarSelection,
+            calendar: calendar
+        )
+        let terms = keywordTerms(from: searchText)
+        let allFiltered = applyKeywordFilter(sidebarFiltered, terms: terms)
+
+        var filteredMemoIndexByID: [String: Int] = [:]
+        filteredMemoIndexByID.reserveCapacity(allFiltered.count)
+        for (idx, memo) in allFiltered.enumerated() {
+            filteredMemoIndexByID[memo.name] = idx
+        }
+
+        let visible = Array(allFiltered.prefix(max(0, displayedMemoCount)))
+        let hasMore = allFiltered.count > visible.count
+
+        guard !visible.isEmpty else {
+            return MemoTimelineResult(
+                rows: [],
+                totalFilteredCount: allFiltered.count,
+                visibleTimelineCount: 0,
+                filteredMemoIndexByID: filteredMemoIndexByID,
+                hasMore: false,
+                isEmpty: true
+            )
+        }
+
+        let visibleNames = Set(visible.map(\.name))
+
+        // Batch-aggregate comment counts and reference relations once per snapshot
+        // to avoid per-card synchronous SwiftData fetches during scrolling.
+        var childCommentCounts: [String: Int] = [:]
+        var fallbackMemosByName: [String: Memo] = [:]
+        for memo in allMemos where !memo.isDeleted {
+            if let parent = memo.parentName, !parent.isEmpty, visibleNames.contains(parent) {
+                childCommentCounts[parent, default: 0] += 1
+            }
+            if memosByName[memo.name] == nil {
+                fallbackMemosByName[memo.name] = memo
+            }
+        }
+
+        var relationCommentCounts: [String: Int] = [:]
+        var outgoingByMemo: [String: [MemoRelationPreview]] = [:]
+        var incomingByMemo: [String: [MemoRelationPreview]] = [:]
+
+        for relation in allRelations where !relation.isDeleted {
+            let sourceName = relation.memo
+            let targetName = relation.relatedMemo
+            let sourceVisible = visibleNames.contains(sourceName)
+            let targetVisible = visibleNames.contains(targetName)
+            guard sourceVisible || targetVisible else { continue }
+
+            if relation.type == .comment {
+                if sourceVisible {
+                    relationCommentCounts[sourceName, default: 0] += 1
+                }
+                if targetVisible && targetName != sourceName {
+                    relationCommentCounts[targetName, default: 0] += 1
+                }
+            } else {
+                if sourceVisible {
+                    outgoingByMemo[sourceName, default: []].append(
+                        makeRelationPreview(
+                            relationID: relation.id,
+                            targetName: targetName,
+                            memosByName: memosByName,
+                            fallbackMemosByName: fallbackMemosByName
+                        )
+                    )
+                }
+                if targetVisible {
+                    incomingByMemo[targetName, default: []].append(
+                        makeRelationPreview(
+                            relationID: relation.id,
+                            targetName: sourceName,
+                            memosByName: memosByName,
+                            fallbackMemosByName: fallbackMemosByName
+                        )
+                    )
+                }
+            }
+        }
+
+        func makeSnapshot(for memo: Memo) -> MemoCardSnapshot {
+            let commentCount = max(
+                memo.remoteCommentCount,
+                max(
+                    relationCommentCounts[memo.name] ?? 0,
+                    childCommentCounts[memo.name] ?? 0
+                )
+            )
+
+            let tags: [String]
+            let attachmentSnapshots: [MemoAttachmentSnapshot]
+            let locationSnapshot: MemoLocationSnapshot?
+
+            if !memo.isDeleted {
+                tags = memo.tags
+                attachmentSnapshots = memo.attachments.map { attachment in
+                    MemoAttachmentSnapshot(
+                        id: attachment.id,
+                        filename: attachment.filename,
+                        isImage: attachment.isImage,
+                        resolvedURLs: attachment.isImage
+                            ? attachment.resolvedURLs(serverURL: serverURL)
+                            : []
+                    )
+                }
+                if let loc = memo.location {
+                    locationSnapshot = MemoLocationSnapshot(
+                        placeholder: loc.placeholder,
+                        latitude: loc.latitude,
+                        longitude: loc.longitude
+                    )
+                } else {
+                    locationSnapshot = nil
+                }
+            } else {
+                tags = []
+                attachmentSnapshots = []
+                locationSnapshot = nil
+            }
+
+            return MemoCardSnapshot(
+                id: memo.name,
+                truncatedContent: memo.content.isEmpty ? "" : memo.truncatedContent,
+                relativeCreatedAt: memo.relativeCreatedAtDescription,
+                pinned: memo.pinned,
+                state: memo.state,
+                visibility: memo.visibility,
+                isPendingSync: memo.isPendingSync,
+                isLocalMode: isLocalMode,
+                canOpenAI: canOpenAI,
+                commentCount: commentCount,
+                tags: tags,
+                attachments: attachmentSnapshots,
+                location: locationSnapshot,
+                outgoingRelations: outgoingByMemo[memo.name] ?? [],
+                incomingRelations: incomingByMemo[memo.name] ?? []
+            )
+        }
+
+        let showingArchivedOnly = sidebarSelection == .archived
+        let pinned = showingArchivedOnly
+            ? []
+            : visible.filter { $0.pinned && $0.state == .normal }
+        let unpinned = showingArchivedOnly
+            ? visible.filter { $0.state == .archived }
+            : visible.filter { !$0.pinned && $0.state == .normal }
+
+        var rows: [TimelineRow] = []
+        rows.reserveCapacity(visible.count + 16)
+
+        if !pinned.isEmpty {
+            rows.append(.pinnedHeader)
+            for memo in pinned {
+                rows.append(.memo(snapshot: makeSnapshot(for: memo), memo: memo, visibleIndex: nil))
+            }
+        }
+
+        if !unpinned.isEmpty {
+            rows.append(.timelineHeader(hasPinnedAbove: !pinned.isEmpty))
+
+            let grouped = Dictionary(grouping: unpinned) { memo in
+                calendar.startOfDay(for: memo.createdAt)
+            }
+            let sortedDays = grouped.keys.sorted(by: >)
+
+            var timelineIndex = 0
+            for (dayIdx, dayDate) in sortedDays.enumerated() {
+                rows.append(.dayHeader(date: dayDate, isFirst: dayIdx == 0))
+                if let dayMemos = grouped[dayDate] {
+                    for memo in dayMemos {
+                        rows.append(
+                            .memo(
+                                snapshot: makeSnapshot(for: memo),
+                                memo: memo,
+                                visibleIndex: timelineIndex
+                            )
+                        )
+                        timelineIndex += 1
+                    }
+                }
+            }
+        }
+
+        if hasMore {
+            rows.append(.loadMore)
+        }
+
+        return MemoTimelineResult(
+            rows: rows,
+            totalFilteredCount: allFiltered.count,
+            visibleTimelineCount: unpinned.count,
+            filteredMemoIndexByID: filteredMemoIndexByID,
+            hasMore: hasMore,
+            isEmpty: false
+        )
     }
 
-    private func applySidebarSelectionFilter(_ memos: [Memo], selection: AppState.SidebarSelection?) -> [Memo] {
+    private static func makeRelationPreview(
+        relationID: String,
+        targetName: String,
+        memosByName: [String: Memo],
+        fallbackMemosByName: [String: Memo]
+    ) -> MemoRelationPreview {
+        let shortId = targetName.split(separator: "/").last.map(String.init) ?? targetName
+        let targetMemo = memosByName[targetName] ?? fallbackMemosByName[targetName]
+        let previewText: String?
+        if let targetMemo, !targetMemo.isDeleted {
+            let preview = targetMemo.relationPreviewContent
+            if preview.count > 100 {
+                previewText = String(preview.prefix(100)) + "..."
+            } else {
+                previewText = preview
+            }
+        } else {
+            previewText = nil
+        }
+        return MemoRelationPreview(
+            id: "\(relationID)->\(targetName)",
+            targetName: targetName,
+            shortId: shortId,
+            previewText: previewText
+        )
+    }
+
+    private static func applySidebarSelectionFilter(
+        _ memos: [Memo],
+        selection: AppState.SidebarSelection?,
+        calendar: Calendar
+    ) -> [Memo] {
         guard let selection else { return memos }
         switch selection {
         case .all:
             return memos.filter { $0.state == .normal }
         case .today:
-            let today = Calendar.current.startOfDay(for: Date())
+            let today = calendar.startOfDay(for: Date())
             return memos.filter { $0.state == .normal && $0.createdAt >= today }
         case .past7Days:
-            let weekAgo = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
+            let weekAgo = calendar.date(byAdding: .day, value: -7, to: Date()) ?? Date()
             return memos.filter { $0.state == .normal && $0.createdAt >= weekAgo }
         case .archived:
             return memos.filter { $0.state == .archived }
@@ -93,8 +361,8 @@ struct MemoListView: View {
                 memo.state == .normal && memo.tags.contains(tagName)
             }
         case .date(let date):
-            let start = Calendar.current.startOfDay(for: date)
-            guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else {
+            let start = calendar.startOfDay(for: date)
+            guard let end = calendar.date(byAdding: .day, value: 1, to: start) else {
                 return memos
             }
             return memos.filter { $0.createdAt >= start && $0.createdAt < end }
@@ -103,7 +371,7 @@ struct MemoListView: View {
         }
     }
 
-    private func keywordTerms(from searchText: String) -> [String] {
+    private static func keywordTerms(from searchText: String) -> [String] {
         let search = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !search.isEmpty else { return [] }
         return search
@@ -118,7 +386,7 @@ struct MemoListView: View {
             }
     }
 
-    private func applyKeywordFilter(_ memos: [Memo], terms: [String]) -> [Memo] {
+    private static func applyKeywordFilter(_ memos: [Memo], terms: [String]) -> [Memo] {
         guard !terms.isEmpty else { return memos }
         return memos.filter { memo in
             terms.allSatisfy { term in
@@ -127,26 +395,23 @@ struct MemoListView: View {
             }
         }
     }
-    
-    private struct MemoDayGroup: Identifiable {
-        let id = UUID()
-        let date: Date
-        let memos: [Memo]
-    }
-    
-    private func groupMemosByDate(_ memos: [Memo]) -> [MemoDayGroup] {
-        let calendar = Calendar.current
-        let grouped = Dictionary(grouping: memos) { memo in
-            calendar.startOfDay(for: memo.createdAt)
-        }
-        return grouped.map { MemoDayGroup(date: $0.key, memos: $0.value) }
-            .sorted { $0.date > $1.date }
-    }
-    @State private var hoveredMemoId: String? = nil
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var showQuickFilePicker = false
+}
+
+// MARK: - MemoListView
+
+struct MemoListView: View {
+    @Environment(AppState.self) var appState: AppState
+    @State private var showComposeSheet = false
+    @State private var showSyncQueue = false
+    @State private var showAIAssistant = false
+    @State private var aiMemoTarget: Memo?
+    @State private var isSearchPresented = false
+    @State private var memoToEdit: Memo?
+
+    @AppStorage("enableAIFeatures") private var enableAIFeatures = true
+    @State private var aiAvailabilityState: AIAssistantAvailabilityState = .currentSync
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    
+
     private var isCompact: Bool {
         #if os(iOS)
         return horizontalSizeClass == .compact
@@ -154,7 +419,11 @@ struct MemoListView: View {
         return false
         #endif
     }
-    
+
+    private var canOpenAI: Bool {
+        enableAIFeatures && aiAvailabilityState.isAvailable
+    }
+
     var body: some View {
         @Bindable var appState = appState
         VStack(spacing: 0) {
@@ -171,59 +440,25 @@ struct MemoListView: View {
                         }
                     }
             } else {
-                // Quick Capture Control Bar
+                // Isolated Quick Capture bar so typing never re-evaluates the timeline list.
                 VStack(spacing: 0) {
-                    quickCaptureView
+                    QuickCaptureBar()
                         .padding(.horizontal, isCompact ? 16 : 20)
                         .padding(.vertical, isCompact ? 10 : 12)
-                    
+
                     Divider()
                         .opacity(0.35)
                 }
                 .zIndex(1)
-                
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 24) {
-                            let allFiltered = computeAllFilteredMemos()
-                            let visible = Array(allFiltered.prefix(displayedMemoCount))
-                            let hasMoreMemos = allFiltered.count > visible.count
-                            
-                            if visible.isEmpty {
-                                emptyStateView
-                                    .padding(.top, 40)
-                            } else {
-                                let showingArchivedOnly = appState.sidebarSelection == .archived
-                                let pinned = showingArchivedOnly
-                                    ? []
-                                    : visible.filter { $0.pinned && $0.state == .normal }
-                                let unpinned = showingArchivedOnly
-                                    ? visible.filter { $0.state == .archived }
-                                    : visible.filter { !$0.pinned && $0.state == .normal }
-                                
-                                if !pinned.isEmpty {
-                                    pinnedSection(pinned)
-                                }
 
-                                if !unpinned.isEmpty {
-                                    memosSection(unpinned, totalFilteredCount: allFiltered.count, hasMore: hasMoreMemos)
-                                }
-                            }
-                        }
-                        .padding(isCompact ? 16 : 20)
-                    }
-                    .refreshable {
-                        await refreshMemos()
-                    }
-                    .onChange(of: appState.scrollToMemoID) { _, newValue in
-                        if let id = newValue {
-                            withAnimation(LiquidGlassTheme.animation.adaptive(LiquidGlassTheme.animation.easeInOut, reduceMotion: reduceMotion)) {
-                                proxy.scrollTo(id, anchor: .top)
-                            }
-                            appState.scrollToMemoID = nil
-                        }
-                    }
-                }
+                MemoTimelineDataView(
+                    isCompact: isCompact,
+                    canOpenAI: canOpenAI,
+                    onOpenCompose: { showComposeSheet = true },
+                    onEditMemo: { memoToEdit = $0 },
+                    onOpenAI: { aiMemoTarget = $0 },
+                    onRefresh: { await refreshMemos() }
+                )
             }
         }
         .searchable(
@@ -234,25 +469,10 @@ struct MemoListView: View {
         .onReceive(NotificationCenter.default.publisher(for: .focusSearch)) { _ in
             isSearchPresented = true
         }
-        .onReceive(NotificationCenter.default.publisher(for: .focusQuickCapture)) { _ in
-            isQuickCaptureEditorFocused = true
-        }
-        .fileImporter(
-            isPresented: $showQuickFilePicker,
-            allowedContentTypes: [.image],
-            allowsMultipleSelection: true
-        ) { result in
-            switch result {
-            case .success(let urls):
-                handleQuickSelectedURLs(urls)
-            case .failure(let error):
-                self.appState.errorMessage = error.localizedDescription
-            }
-        }
         .navigationTitle(String(localized: "Timeline", comment: "Navigation title for the main list view"))
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if enableAIFeatures && aiAvailabilityState.isAvailable {
+                if canOpenAI {
                     Button {
                         showAIAssistant.toggle()
                     } label: {
@@ -261,7 +481,10 @@ struct MemoListView: View {
                     .help(String(localized: "Apple Intelligence", comment: "Help text for AI assistant button"))
                     .accessibilityLabel(String(localized: "Apple Intelligence", comment: "Accessibility label for AI assistant button"))
                     .popover(isPresented: $showAIAssistant, arrowEdge: .bottom) {
-                        if let target = appState.selectedMemoForDetail ?? appState.selectedMemo ?? computeAllFilteredMemos().first {
+                        if let target = appState.selectedMemoForDetail
+                            ?? appState.selectedMemo
+                            ?? appState.memos.first(where: { !$0.isDeleted && !$0.isSystemCommentMemo && $0.state == .normal })
+                        {
                             AIAssistantView(memo: target)
                                 .environment(appState)
                         } else {
@@ -342,6 +565,83 @@ struct MemoListView: View {
         .task {
             aiAvailabilityState = await AIAssistantAvailabilityState.current()
         }
+    }
+
+    private func refreshMemos() async {
+        if appState.isLocalMode { return }
+
+        appState.isLoading = true
+        defer { appState.isLoading = false }
+
+        do {
+            MemosAPIClient.shared.configure(
+                serverURL: appState.serverURL,
+                accessToken: appState.accessToken,
+                apiVersion: appState.activeAccount?.apiVersion ?? .v1
+            )
+
+            _ = try await MemosAPIClient.shared.fetchMemos()
+        } catch {
+            appState.reportRemoteFailure(error)
+            appState.errorMessage = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Timeline Data Layer (Isolated from Selection Changes)
+
+/// Owns SwiftData queries and builds the flattened timeline snapshot without observing
+/// `appState.selectedMemoForDetail`, so clicking a card never recomputes filters or groups.
+private struct MemoTimelineDataView: View {
+    @Environment(AppState.self) private var appState: AppState
+    @Query(sort: \Memo.createdAt, order: .reverse) private var allMemos: [Memo]
+    @Query private var allRelations: [Relation]
+
+    let isCompact: Bool
+    let canOpenAI: Bool
+    let onOpenCompose: () -> Void
+    let onEditMemo: (Memo) -> Void
+    let onOpenAI: (Memo) -> Void
+    let onRefresh: () async -> Void
+
+    @State private var displayedMemoCount: Int = 50
+    private let pageSize: Int = 50
+    private let preloadThreshold: Int = 15
+
+    var body: some View {
+        let timeline = MemoTimelineBuilder.build(
+            allMemos: allMemos,
+            allRelations: allRelations,
+            sidebarSelection: appState.sidebarSelection,
+            searchText: appState.searchText,
+            displayedMemoCount: displayedMemoCount,
+            isLocalMode: appState.isLocalMode,
+            serverURL: appState.serverURL,
+            canOpenAI: canOpenAI,
+            memosByName: appState.memosByName,
+            matchesActiveAccount: { accountID, memoName in
+                appState.matchesActiveAccount(accountID: accountID, memoName: memoName)
+            }
+        )
+
+        MemoTimelineListView(
+            timeline: timeline,
+            isCompact: isCompact,
+            preloadThreshold: preloadThreshold,
+            onOpenCompose: onOpenCompose,
+            onEditMemo: onEditMemo,
+            onOpenAI: onOpenAI,
+            onRefresh: onRefresh,
+            onLoadMore: {
+                displayedMemoCount = min(timeline.totalFilteredCount, displayedMemoCount + pageSize)
+            },
+            onExpandWindowToInclude: { requiredIndex in
+                let targetCount = min(timeline.totalFilteredCount, max(displayedMemoCount, requiredIndex + 1))
+                if targetCount > displayedMemoCount {
+                    displayedMemoCount = targetCount
+                }
+            }
+        )
         .onChange(of: appState.sidebarSelection) { _, _ in
             displayedMemoCount = pageSize
         }
@@ -354,8 +654,168 @@ struct MemoListView: View {
             }
         }
     }
+}
 
-    private var quickCaptureView: some View {
+// MARK: - Timeline Scroll Layer (True Flat LazyVStack)
+
+private struct MemoTimelineListView: View {
+    @Environment(AppState.self) private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let timeline: MemoTimelineResult
+    let isCompact: Bool
+    let preloadThreshold: Int
+    let onOpenCompose: () -> Void
+    let onEditMemo: (Memo) -> Void
+    let onOpenAI: (Memo) -> Void
+    let onRefresh: () async -> Void
+    let onLoadMore: () -> Void
+    let onExpandWindowToInclude: (Int) -> Void
+
+    var body: some View {
+        let selectedMemoID = appState.selectedMemoForDetail?.id
+
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if timeline.isEmpty {
+                        emptyStateView
+                            .padding(.top, 40)
+                    } else {
+                        ForEach(timeline.rows) { row in
+                            switch row {
+                            case .pinnedHeader:
+                                SectionHeader(
+                                    title: String(
+                                        localized: "Pinned Inspiration",
+                                        comment: "Section header for pinned memos"
+                                    )
+                                )
+                            case .timelineHeader(let hasPinnedAbove):
+                                SectionHeader(
+                                    title: String(
+                                        localized: "Timeline",
+                                        comment: "Section header for the timeline of memos"
+                                    )
+                                )
+                                .padding(.top, hasPinnedAbove ? 12 : 0)
+                            case .dayHeader(let date, let isFirst):
+                                DaySectionHeader(date: date)
+                                    .padding(.top, isFirst ? 2 : 12)
+                            case .memo(let snapshot, let memo, let visibleIndex):
+                                MemoCard(
+                                    memo: memo,
+                                    snapshot: snapshot,
+                                    isSelected: selectedMemoID == snapshot.id,
+                                    onSelect: {
+                                        withAnimation(
+                                            LiquidGlassTheme.animation.adaptive(
+                                                LiquidGlassTheme.animation.spring,
+                                                reduceMotion: reduceMotion
+                                            )
+                                        ) {
+                                            appState.selectedMemoForDetail = memo
+                                        }
+                                    },
+                                    onJumpToMemo: { targetName in
+                                        appState.scrollToMemoID = targetName
+                                    },
+                                    onEdit: { onEditMemo(memo) },
+                                    onOpenAI: snapshot.canOpenAI ? { onOpenAI(memo) } : nil
+                                )
+                                .equatable()
+                                .id(snapshot.id)
+                                .onAppear {
+                                    guard timeline.hasMore, let index = visibleIndex else { return }
+                                    let triggerIndex = max(0, timeline.visibleTimelineCount - preloadThreshold)
+                                    if index >= triggerIndex {
+                                        onLoadMore()
+                                    }
+                                }
+                            case .loadMore:
+                                HStack {
+                                    Spacer()
+                                    Button {
+                                        onLoadMore()
+                                    } label: {
+                                        Text(String(localized: "Load More", comment: "Button to load next page of memos"))
+                                            .font(LiquidGlassTheme.typography.caption)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .foregroundStyle(.secondary)
+                                    Spacer()
+                                }
+                                .padding(.top, 8)
+                            }
+                        }
+                    }
+                }
+                .padding(isCompact ? 16 : 20)
+            }
+            .refreshable {
+                await onRefresh()
+            }
+            .onChange(of: appState.scrollToMemoID) { _, newValue in
+                guard let id = newValue else { return }
+                if let targetIndex = timeline.filteredMemoIndexByID[id] {
+                    onExpandWindowToInclude(targetIndex)
+                }
+                let animation = LiquidGlassTheme.animation.adaptive(
+                    LiquidGlassTheme.animation.easeInOut,
+                    reduceMotion: reduceMotion
+                )
+                DispatchQueue.main.async {
+                    withAnimation(animation) {
+                        proxy.scrollTo(id, anchor: .top)
+                    }
+                }
+                appState.scrollToMemoID = nil
+            }
+        }
+    }
+
+    private var emptyStateView: some View {
+        ContentUnavailableView {
+            Label(
+                String(localized: "No Memos Yet", comment: "Title for empty state view"),
+                systemImage: "note.text"
+            )
+        } description: {
+            Text(String(localized: "Capture your thoughts first, organize later", comment: "Description for empty state view"))
+        } actions: {
+            Button {
+                onOpenCompose()
+            } label: {
+                Label(String(localized: "Open Full Editor", comment: "Button text to open full compose view"), systemImage: "square.and.pencil")
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, minHeight: 300)
+    }
+}
+
+// MARK: - Quick Capture Bar (State Isolated from Timeline)
+
+private struct QuickCaptureBar: View {
+    @Environment(AppState.self) private var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var quickCaptureText: String = ""
+    @State private var quickCaptureVisibility: MemoVisibility = .private
+    @State private var isQuickCaptureSaving = false
+    @State private var quickCaptureRequestID: UUID?
+    @State private var quickCaptureAttachments: [Attachment] = []
+    @State private var quickCaptureLocation: Location? = nil
+    @State private var showQuickMemoPicker = false
+    @State private var showQuickCamera = false
+    @State private var showQuickFilePicker = false
+    @State private var isQuickUploading = false
+    @FocusState private var isQuickCaptureEditorFocused: Bool
+    @AppStorage("editorFontSize") private var editorFontSize: Double = 14
+
+    private var locationManager = LocationManager.shared
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(String(localized: "Quick Capture", comment: "Label for quick capture box"))
                 .font(LiquidGlassTheme.typography.callout)
@@ -412,7 +872,10 @@ struct MemoListView: View {
                                 if attachment.isImage {
                                     let attachmentURLs = attachment.resolvedURLs(
                                         serverURL: appState.serverURL)
-                                    AuthAsyncImage(urls: attachmentURLs) { image in
+                                    AuthAsyncImage(
+                                        urls: attachmentURLs,
+                                        targetPixelSize: CGSize(width: 120, height: 120)
+                                    ) { image in
                                         image
                                             .resizable()
                                             .aspectRatio(contentMode: .fill)
@@ -552,104 +1015,26 @@ struct MemoListView: View {
             .padding(14)
             .adaptiveControlSurface(cornerRadius: 14)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .focusQuickCapture)) { _ in
+            isQuickCaptureEditorFocused = true
+        }
+        .fileImporter(
+            isPresented: $showQuickFilePicker,
+            allowedContentTypes: [.image],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                handleQuickSelectedURLs(urls)
+            case .failure(let error):
+                self.appState.errorMessage = error.localizedDescription
+            }
+        }
         .onChange(of: locationManager.location, initial: false) { _, newLocation in
             if let newLocation = newLocation, locationManager.lastRequestID == quickCaptureRequestID {
                 withAnimation(LiquidGlassTheme.animation.adaptive(LiquidGlassTheme.animation.spring, reduceMotion: reduceMotion)) {
                     quickCaptureLocation = newLocation
                 }
-            }
-        }
-    }
-
-    private var emptyStateView: some View {
-        ContentUnavailableView {
-            Label(
-                String(localized: "No Memos Yet", comment: "Title for empty state view"),
-                systemImage: "note.text"
-            )
-        } description: {
-            Text(String(localized: "Capture your thoughts first, organize later", comment: "Description for empty state view"))
-        } actions: {
-            Button {
-                showComposeSheet = true
-            } label: {
-                Label(String(localized: "Open Full Editor", comment: "Button text to open full compose view"), systemImage: "square.and.pencil")
-            }
-            .buttonStyle(.borderedProminent)
-        }
-        .frame(maxWidth: .infinity, minHeight: 300)
-    }
-
-    private func pinnedSection(_ pinned: [Memo]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: String(localized: "Pinned Inspiration", comment: "Section header for pinned memos"))
-
-            VStack(spacing: 12) {
-                ForEach(pinned) { memo in
-                    NavigationLink(value: memo) {
-                        MemoCard(
-                            memo: memo,
-                            onEdit: { memoToEdit = memo },
-                            onOpenAI: (enableAIFeatures && aiAvailabilityState.isAvailable)
-                                ? { aiMemoTarget = memo }
-                                : nil
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .id(memo.name)
-                }
-            }
-        }
-    }
-
-    private func memosSection(_ memos: [Memo], totalFilteredCount: Int, hasMore: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionHeader(title: String(localized: "Timeline", comment: "Section header for the timeline of memos"))
-
-            let groups = groupMemosByDate(memos)
-            ForEach(groups) { group in
-                VStack(alignment: .leading, spacing: 10) {
-                    DaySectionHeader(date: group.date)
-
-                    VStack(spacing: 12) {
-                        ForEach(group.memos) { memo in
-                            NavigationLink(value: memo) {
-                                MemoCard(
-                                    memo: memo,
-                                    onEdit: { memoToEdit = memo },
-                                    onOpenAI: (enableAIFeatures && aiAvailabilityState.isAvailable)
-                                        ? { aiMemoTarget = memo }
-                                        : nil
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .id(memo.name)
-                            .onAppear {
-                                loadMoreMemosIfNeeded(
-                                    currentMemo: memo,
-                                    visibleMemos: memos,
-                                    totalCount: totalFilteredCount
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if hasMore {
-                HStack {
-                    Spacer()
-                    Button {
-                        displayedMemoCount = min(totalFilteredCount, displayedMemoCount + pageSize)
-                    } label: {
-                        Text(String(localized: "Load More", comment: "Button to load next page of memos"))
-                            .font(LiquidGlassTheme.typography.caption)
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.top, 8)
             }
         }
     }
@@ -667,7 +1052,6 @@ struct MemoListView: View {
         let effectiveVisibility: MemoVisibility = appState.isLocalMode ? .private : quickCaptureVisibility
 
         do {
-            // 1. Create locally with temporary ID
             let tempId = "local_\(UUID().uuidString)"
             let newMemo = Memo(
                 name: tempId,
@@ -687,7 +1071,6 @@ struct MemoListView: View {
             LocalDatabase.shared.context.insert(newMemo)
             LocalDatabase.shared.syncReferenceRelations(for: newMemo, content: trimmed)
 
-            // 2. Enqueue OutboxTask
             if !appState.isLocalMode {
                 let payload = MemoPayload(
                     content: trimmed,
@@ -707,7 +1090,6 @@ struct MemoListView: View {
             try LocalDatabase.shared.context.save()
             WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
 
-            // Trigger background sync
             SyncEngine.shared.triggerSync()
 
             #if os(iOS)
@@ -715,7 +1097,6 @@ struct MemoListView: View {
             generator.impactOccurred()
             #endif
 
-            // UI cleanup
             quickCaptureText = ""
             quickCaptureAttachments = []
             quickCaptureLocation = nil
@@ -727,8 +1108,6 @@ struct MemoListView: View {
             isQuickCaptureSaving = false
         }
     }
-
-
 
     private func selectQuickImages() {
         #if os(macOS)
@@ -745,7 +1124,7 @@ struct MemoListView: View {
         showQuickFilePicker = true
         #endif
     }
-    
+
     private func handleQuickSelectedURLs(_ urls: [URL]) {
         if appState.isLocalMode {
             let localAttachments = urls.compactMap { url -> Attachment? in
@@ -779,7 +1158,7 @@ struct MemoListView: View {
             for url in urls {
                 let _ = url.startAccessingSecurityScopedResource()
                 defer { url.stopAccessingSecurityScopedResource() }
-                
+
                 do {
                     let data = try Data(contentsOf: url)
                     let filename = url.lastPathComponent
@@ -808,6 +1187,7 @@ struct MemoListView: View {
             }
         }
     }
+
     private func uploadQuickPhoto(data: Data) {
         if appState.isLocalMode {
             let attachment = Attachment(
@@ -838,32 +1218,16 @@ struct MemoListView: View {
             }
         }
     }
-
-    private func refreshMemos() async {
-        if appState.isLocalMode { return }
-        
-        appState.isLoading = true
-        defer { appState.isLoading = false }
-
-        do {
-            MemosAPIClient.shared.configure(
-                serverURL: appState.serverURL,
-                accessToken: appState.accessToken,
-                apiVersion: appState.activeAccount?.apiVersion ?? .v1
-            )
-            
-            _ = try await MemosAPIClient.shared.fetchMemos()
-            // In SwiftData, we don't manually assign to an array. 
-            // We just let the Query refresh.
-        } catch {
-            appState.reportRemoteFailure(error)
-            appState.errorMessage = error.localizedDescription
-        }
-    }
 }
 
-private struct DaySectionHeader: View {
+// MARK: - DaySectionHeader
+
+private struct DaySectionHeader: View, Equatable {
     let date: Date
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.date == rhs.date
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -900,11 +1264,19 @@ private struct DaySectionHeader: View {
     private static let sharedCalendar = Calendar.current
 }
 
-struct MemoCard: View {
-    @Environment(AppState.self) var appState: AppState
-    @Environment(\.colorScheme) private var colorScheme
+// MARK: - MemoCard
+
+struct MemoCard: View, Equatable {
+    /// Accessed exclusively inside imperative menu actions so SwiftUI Observation
+    /// never subscribes every visible card to `AppState` changes during scrolling.
+    @Environment(AppState.self) private var appState: AppState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let memo: Memo
+    let snapshot: MemoCardSnapshot
+    let isSelected: Bool
+    var onSelect: () -> Void
+    var onJumpToMemo: (String) -> Void
     var onEdit: () -> Void
     var onOpenAI: (() -> Void)? = nil
 
@@ -913,8 +1285,8 @@ struct MemoCard: View {
     @State private var quickLookURL: URL?
     @State private var showMapPopover = false
 
-    private var isSelected: Bool {
-        appState.selectedMemoForDetail?.id == memo.id
+    nonisolated static func == (lhs: MemoCard, rhs: MemoCard) -> Bool {
+        lhs.snapshot == rhs.snapshot && lhs.isSelected == rhs.isSelected
     }
 
     var body: some View {
@@ -928,9 +1300,7 @@ struct MemoCard: View {
         } else {
             cardContent
                 .onTapGesture {
-                    withAnimation(LiquidGlassTheme.animation.adaptive(LiquidGlassTheme.animation.spring, reduceMotion: reduceMotion)) {
-                        appState.selectedMemoForDetail = memo
-                    }
+                    onSelect()
                 }
                 .contextMenu { memoActionButtons }
         }
@@ -940,43 +1310,35 @@ struct MemoCard: View {
                 onEdit()
             }
             .onTapGesture {
-                withAnimation(LiquidGlassTheme.animation.adaptive(LiquidGlassTheme.animation.spring, reduceMotion: reduceMotion)) {
-                    appState.selectedMemoForDetail = memo
-                }
+                onSelect()
             }
             .contextMenu { memoActionButtons }
         #endif
     }
-    
+
     private var cardContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             headerView
 
-            if !memo.content.isEmpty {
-                // Truncated content safe access
-                MemoMarkdownContent(content: memo.truncatedContent)
+            if !snapshot.truncatedContent.isEmpty {
+                MemoMarkdownContent(content: snapshot.truncatedContent)
+                    .equatable()
             }
 
-            // Defensive access to collections
-            if memo.modelContext != nil && !memo.isDeleted {
-                let tags = memo.tags
-                if !tags.isEmpty {
-                    tagsView
-                }
+            if !snapshot.tags.isEmpty {
+                tagsView
+            }
 
-                let attachments = memo.attachments
-                if !attachments.isEmpty {
-                    attachmentsView
-                }
+            if !snapshot.attachments.isEmpty {
+                attachmentsView
+            }
 
-                if let location = memo.location {
-                    locationView(location)
-                }
+            if let location = snapshot.location {
+                locationView(location)
+            }
 
-                let relations = memo.validRelations.filter { $0.type != .comment }
-                if !relations.isEmpty {
-                    relationsView
-                }
+            if !snapshot.outgoingRelations.isEmpty || !snapshot.incomingRelations.isEmpty {
+                relationsView
             }
         }
         .padding(16)
@@ -1009,10 +1371,10 @@ struct MemoCard: View {
             togglePin()
         } label: {
             Label(
-                memo.pinned
+                snapshot.pinned
                     ? String(localized: "Unpin", comment: "Context menu item to unpin memo")
                     : String(localized: "Pin", comment: "Context menu item to pin memo"),
-                systemImage: memo.pinned ? "pin.slash" : "pin")
+                systemImage: snapshot.pinned ? "pin.slash" : "pin")
         }
 
         Button {
@@ -1035,7 +1397,7 @@ struct MemoCard: View {
 
         Button {
             Task {
-                if memo.state == .archived {
+                if snapshot.state == .archived {
                     await appState.unarchiveMemo(memo)
                 } else {
                     await appState.archiveMemo(memo)
@@ -1043,10 +1405,10 @@ struct MemoCard: View {
             }
         } label: {
             Label(
-                memo.state == .archived
+                snapshot.state == .archived
                     ? String(localized: "Restore", comment: "Context menu item to restore memo")
                     : String(localized: "Archive", comment: "Context menu item to archive memo"),
-                systemImage: memo.state == .archived ? "arrow.up.bin" : "archivebox")
+                systemImage: snapshot.state == .archived ? "arrow.up.bin" : "archivebox")
         }
 
         Button {
@@ -1059,7 +1421,7 @@ struct MemoCard: View {
                 systemImage: "doc.on.doc")
         }
 
-        if !appState.isLocalMode {
+        if !snapshot.isLocalMode {
             Button {
                 copyLink()
             } label: {
@@ -1084,26 +1446,26 @@ struct MemoCard: View {
 
     private var headerView: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(memo.relativeCreatedAtDescription)
+            Text(snapshot.relativeCreatedAt)
                 .font(LiquidGlassTheme.typography.caption)
                 .monospacedDigit()
                 .foregroundStyle(LiquidGlassTheme.colors.secondaryText)
 
-            if memo.pinned {
+            if snapshot.pinned {
                 Image(systemName: "pin.fill")
                     .font(LiquidGlassTheme.typography.caption2)
                     .foregroundStyle(LiquidGlassTheme.colors.warning)
                     .accessibilityLabel(String(localized: "Pinned", comment: "Accessibility label for pinned icon"))
             }
 
-            if !appState.isLocalMode {
-                Image(systemName: memo.visibility.icon)
+            if !snapshot.isLocalMode {
+                Image(systemName: snapshot.visibility.icon)
                     .font(LiquidGlassTheme.typography.caption2)
                     .foregroundStyle(LiquidGlassTheme.colors.tertiaryText)
-                    .accessibilityLabel(memo.visibility.displayName)
+                    .accessibilityLabel(snapshot.visibility.displayName)
             }
 
-            if memo.isPendingSync {
+            if snapshot.isPendingSync {
                 Image(systemName: "icloud.and.arrow.up")
                     .font(LiquidGlassTheme.typography.caption2)
                     .foregroundStyle(LiquidGlassTheme.colors.accent)
@@ -1111,11 +1473,11 @@ struct MemoCard: View {
                     .accessibilityLabel(String(localized: "Pending Sync", comment: "Accessibility label for pending sync"))
             }
 
-            if memo.commentCount > 0 {
+            if snapshot.commentCount > 0 {
                 HStack(spacing: 3) {
                     Image(systemName: "bubble.left")
                         .font(LiquidGlassTheme.typography.caption2)
-                    Text(memo.commentCount, format: .number)
+                    Text(snapshot.commentCount, format: .number)
                         .font(LiquidGlassTheme.typography.caption2.weight(.medium))
                         .monospacedDigit()
                 }
@@ -1127,7 +1489,7 @@ struct MemoCard: View {
                         .fill(LiquidGlassTheme.colors.tertiaryBackground)
                 )
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(String(localized: "\(memo.commentCount) comments", comment: "Accessibility label for comment count"))
+                .accessibilityLabel(String(localized: "\(snapshot.commentCount) comments", comment: "Accessibility label for comment count"))
             }
 
             Spacer()
@@ -1150,11 +1512,9 @@ struct MemoCard: View {
         }
     }
 
-    // Truncation logic moved to Memo model extension
-
     private var tagsView: some View {
         FlowLayout(spacing: 6) {
-            ForEach(memo.tags.prefix(5), id: \.self) { tag in
+            ForEach(snapshot.tags.prefix(5), id: \.self) { tag in
                 Text("#\(tag)")
                     .font(LiquidGlassTheme.typography.caption)
                     .foregroundColor(LiquidGlassTheme.colors.accent)
@@ -1166,8 +1526,8 @@ struct MemoCard: View {
                     )
             }
 
-            if memo.tags.count > 5 {
-                Text("+\(memo.tags.count - 5)")
+            if snapshot.tags.count > 5 {
+                Text("+\(snapshot.tags.count - 5)")
                     .font(LiquidGlassTheme.typography.caption2)
                     .foregroundColor(LiquidGlassTheme.colors.tertiaryText)
             }
@@ -1181,7 +1541,7 @@ struct MemoCard: View {
                     .font(.system(size: 11))
                 Text(
                     String(
-                        localized: "Attachments (\(memo.attachments.count))",
+                        localized: "Attachments (\(snapshot.attachments.count))",
                         comment: "Label for attachments section")
                 )
                 .font(LiquidGlassTheme.typography.caption)
@@ -1192,11 +1552,12 @@ struct MemoCard: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 10) {
-                    ForEach(memo.attachments) { attachment in
+                    ForEach(snapshot.attachments) { attachment in
                         if attachment.isImage {
-                            let attachmentURLs = attachment.resolvedURLs(
-                                serverURL: appState.serverURL)
-                            AuthAsyncImage(urls: attachmentURLs) { image in
+                            AuthAsyncImage(
+                                urls: attachment.resolvedURLs,
+                                targetPixelSize: CGSize(width: 240, height: 240)
+                            ) { image in
                                 image
                                     .resizable()
                                     .aspectRatio(contentMode: .fill)
@@ -1208,8 +1569,9 @@ struct MemoCard: View {
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .contentShape(Rectangle())
                             .onTapGesture {
+                                let urls = attachment.resolvedURLs
                                 Task {
-                                    if let local = await ImageStorageHelper.shared.ensureLocalImage(for: attachmentURLs) {
+                                    if let local = await ImageStorageHelper.shared.ensureLocalImage(for: urls) {
                                         quickLookURL = local
                                     }
                                 }
@@ -1244,7 +1606,7 @@ struct MemoCard: View {
         )
     }
 
-    private func locationView(_ location: Location) -> some View {
+    private func locationView(_ location: MemoLocationSnapshot) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "mappin.and.ellipse")
                 .font(.system(size: 11, weight: .medium))
@@ -1290,26 +1652,26 @@ struct MemoCard: View {
     }
 
     private var relationsView: some View {
-        let relations = memo.validRelations
-        return VStack(alignment: .leading, spacing: 8) {
-            let outgoing = relations.filter { $0.memo == memo.name && $0.type != .comment }
-            let incoming = relations.filter { $0.relatedMemo == memo.name && $0.type != .comment }
-
-            if !outgoing.isEmpty {
+        VStack(alignment: .leading, spacing: 8) {
+            if !snapshot.outgoingRelations.isEmpty {
                 relationBlock(
                     title: String(localized: "References", comment: "Reference section"),
-                    icon: "link", items: outgoing)
+                    icon: "link",
+                    items: snapshot.outgoingRelations
+                )
             }
 
-            if !incoming.isEmpty {
+            if !snapshot.incomingRelations.isEmpty {
                 relationBlock(
                     title: String(localized: "Referenced By", comment: "Referenced by section"),
-                    icon: "arrow.uturn.left", items: incoming)
+                    icon: "arrow.uturn.left",
+                    items: snapshot.incomingRelations
+                )
             }
         }
     }
 
-    private func relationBlock(title: String, icon: String, items: [Relation]) -> some View {
+    private func relationBlock(title: String, icon: String, items: [MemoRelationPreview]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: icon)
@@ -1323,15 +1685,10 @@ struct MemoCard: View {
             .padding(.top, 6)
 
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(items) { relation in
-                    let targetName =
-                        relation.memo == memo.name ? relation.relatedMemo : relation.memo
-                    let shortId =
-                        targetName.split(separator: "/").last.map(String.init) ?? targetName
-
-                    if let targetMemo = appState.memosByName[targetName] {
+                ForEach(items) { item in
+                    if let previewText = item.previewText {
                         HStack(alignment: .top, spacing: 6) {
-                            Text(shortId)
+                            Text(item.shortId)
                                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 2)
@@ -1339,12 +1696,9 @@ struct MemoCard: View {
                                     RoundedRectangle(cornerRadius: 4)
                                         .fill(LiquidGlassTheme.colors.secondaryBackground)
                                 )
-                            Text(
-                                targetMemo.relationPreviewContent.prefix(100)
-                                    + (targetMemo.relationPreviewContent.count > 100 ? "..." : "")
-                            )
-                            .font(LiquidGlassTheme.typography.caption)
-                            .lineLimit(2)
+                            Text(previewText)
+                                .font(LiquidGlassTheme.typography.caption)
+                                .lineLimit(2)
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 6)
@@ -1353,14 +1707,14 @@ struct MemoCard: View {
                                 LiquidGlassTheme.colors.tertiaryBackground)
                         )
                         .onTapGesture {
-                            appState.scrollToMemoID = targetName
+                            onJumpToMemo(item.targetName)
                         }
                         .help(String(localized: "Jump to this memo", comment: "Tooltip for jumping to referenced memo"))
                     } else {
                         HStack {
                             Image(systemName: "doc.text")
                                 .font(.system(size: 10))
-                            Text(targetName)
+                            Text(item.targetName)
                                 .font(LiquidGlassTheme.typography.caption)
                                 .lineLimit(1)
                         }
@@ -1392,7 +1746,6 @@ struct MemoCard: View {
             }
 
             let newPinnedStatus = !memo.pinned
-            // 1. Update locally
             memo.pinned = newPinnedStatus
 
             if appState.isLocalMode {
@@ -1400,8 +1753,7 @@ struct MemoCard: View {
                 WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
                 return
             }
-            
-            // 2. Enqueue Outbox
+
             let payload = TogglePinPayload(
                 pinned: newPinnedStatus,
                 contentSummary: memo.truncatedContent,
@@ -1409,10 +1761,10 @@ struct MemoCard: View {
             )
             let payloadData = try JSONEncoder().encode(payload)
             let task = OutboxTask(type: .togglePinMemo, payload: payloadData, memoId: memo.name)
-            
+
             LocalDatabase.shared.context.insert(task)
             try LocalDatabase.shared.context.save()
-            
+
             SyncEngine.shared.triggerSync()
         } catch {
             appState.errorMessage = error.localizedDescription
@@ -1448,7 +1800,6 @@ struct MemoCard: View {
             }
 
             if memo.name.hasPrefix("local_") {
-                // Local-only memo: cancel queued tasks and remove it locally.
                 LocalDatabase.shared.deletePendingOutboxTasks(forMemoId: memo.name)
                 LocalDatabase.shared.deleteMemo(memo)
                 try LocalDatabase.shared.context.save()
@@ -1462,8 +1813,7 @@ struct MemoCard: View {
                 WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
                 return
             }
-            
-            // 1. Enqueue Outbox FIRST (while we still have memo name)
+
             let payload = SimpleMemoPayload(
                 contentSummary: memo.truncatedContent,
                 accountID: appState.activeAccountID
@@ -1471,10 +1821,9 @@ struct MemoCard: View {
             let payloadData = (try? JSONEncoder().encode(payload)) ?? Data()
             let task = OutboxTask(type: .deleteMemo, payload: payloadData, memoId: memo.name)
             LocalDatabase.shared.context.insert(task)
-            
-            // 2. Delete locally
+
             LocalDatabase.shared.deleteMemo(memo)
-            
+
             try LocalDatabase.shared.context.save()
             WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
             SyncEngine.shared.triggerSync()
