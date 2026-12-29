@@ -189,23 +189,25 @@ struct QuickInputWindowView: View {
             }
             
             HStack {
-                Menu {
-                    ForEach(MemoVisibility.creatableCases, id: \.self) { vis in
-                        Button {
-                            visibility = vis
-                        } label: {
-                            Label(vis.displayName, systemImage: vis.icon)
+                if !isLocalMode {
+                    Menu {
+                        ForEach(MemoVisibility.creatableCases, id: \.self) { vis in
+                            Button {
+                                visibility = vis
+                            } label: {
+                                Label(vis.displayName, systemImage: vis.icon)
+                            }
                         }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: visibility.icon)
+                            Text(visibility.displayName)
+                        }
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: visibility.icon)
-                        Text(visibility.displayName)
-                    }
-                    .font(.system(size: 13))
-                    .foregroundColor(.secondary)
+                    .menuStyle(.borderlessButton)
                 }
-                .menuStyle(.borderlessButton)
                 
                 Spacer()
                 
@@ -277,12 +279,13 @@ struct QuickInputWindowView: View {
         
         Task {
             do {
+                let effectiveVisibility: MemoVisibility = isLocalMode ? .private : visibility
                 let tempId = "local_\(UUID().uuidString)"
                 let newMemo = Memo(
                     name: tempId,
                     numericID: "",
                     content: trimmed,
-                    visibility: visibility,
+                    visibility: effectiveVisibility,
                     tags: tags,
                     attachments: [],
                     location: currentLocation,
@@ -295,7 +298,7 @@ struct QuickInputWindowView: View {
                 if !isLocalMode {
                     let payload = MemoPayload(
                         content: trimmed,
-                        visibility: visibility.rawValue,
+                        visibility: effectiveVisibility.rawValue,
                         pinned: false,
                         tags: tags,
                         attachmentNames: [],
@@ -309,6 +312,7 @@ struct QuickInputWindowView: View {
                     LocalDatabase.shared.context.insert(task)
                 }
                 try LocalDatabase.shared.context.save()
+                WidgetSnapshotService.syncFromDatabase(accountID: activeAccountID)
                 SyncEngine.shared.triggerSync()
                 
                 await MainActor.run {

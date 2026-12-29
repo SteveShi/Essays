@@ -13,6 +13,8 @@ struct MemoListView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showComposeSheet = false
     @State private var showSyncQueue = false
+    @State private var showAIAssistant = false
+    @State private var aiMemoTarget: Memo?
     @State private var isSearchPresented = false
     @State private var memoToEdit: Memo?
 
@@ -26,7 +28,9 @@ struct MemoListView: View {
     @State private var showQuickCamera = false
     @State private var isQuickUploading = false
     @FocusState private var isQuickCaptureEditorFocused: Bool
+    @AppStorage("enableAIFeatures") private var enableAIFeatures = true
     @AppStorage("editorFontSize") private var editorFontSize: Double = 14
+    @State private var aiAvailabilityState: AIAssistantAvailabilityState = .currentSync
 
     @Query(sort: \Memo.createdAt, order: .reverse) private var allMemos: [Memo]
 
@@ -248,34 +252,62 @@ struct MemoListView: View {
         .navigationTitle(String(localized: "Timeline", comment: "Navigation title for the main list view"))
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    showSyncQueue.toggle()
-                } label: {
-                    Image(systemName: SyncEngine.shared.isSyncing ? "arrow.triangle.2.circlepath.icloud.fill" : "icloud.and.arrow.up")
-                        .symbolEffect(.bounce, value: SyncEngine.shared.isSyncing)
-                }
-                .help(String(localized: "Sync Queue", comment: "Help text for sync queue button"))
-                .accessibilityLabel(String(localized: "Sync Queue", comment: "Accessibility label for sync queue button"))
-                .popover(isPresented: $showSyncQueue, arrowEdge: .bottom) {
-                    SyncQueueView()
-                        .frame(width: 350, height: 450)
+                if enableAIFeatures && aiAvailabilityState.isAvailable {
+                    Button {
+                        showAIAssistant.toggle()
+                    } label: {
+                        Image(systemName: AIAssistantAvailabilityState.standardIconName)
+                    }
+                    .help(String(localized: "Apple Intelligence", comment: "Help text for AI assistant button"))
+                    .accessibilityLabel(String(localized: "Apple Intelligence", comment: "Accessibility label for AI assistant button"))
+                    .popover(isPresented: $showAIAssistant, arrowEdge: .bottom) {
+                        if let target = appState.selectedMemoForDetail ?? appState.selectedMemo ?? computeAllFilteredMemos().first {
+                            AIAssistantView(memo: target)
+                                .environment(appState)
+                        } else {
+                            ContentUnavailableView {
+                                Label(
+                                    String(localized: "No Memo Selected", comment: "AI assistant empty state"),
+                                    systemImage: "note.text"
+                                )
+                            } description: {
+                                Text(String(localized: "Create or select a memo to use Apple Intelligence.", comment: "AI assistant empty state description"))
+                            }
+                            .frame(width: 260, height: 150)
+                        }
+                    }
                 }
 
-                Button {
-                    Task {
-                        await refreshMemos()
+                if !appState.isLocalMode {
+                    Button {
+                        showSyncQueue.toggle()
+                    } label: {
+                        Image(systemName: SyncEngine.shared.isSyncing ? "arrow.triangle.2.circlepath.icloud.fill" : "icloud.and.arrow.up")
+                            .symbolEffect(.bounce, value: SyncEngine.shared.isSyncing)
                     }
-                } label: {
-                    if appState.isLoading {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
+                    .help(String(localized: "Sync Queue", comment: "Help text for sync queue button"))
+                    .accessibilityLabel(String(localized: "Sync Queue", comment: "Accessibility label for sync queue button"))
+                    .popover(isPresented: $showSyncQueue, arrowEdge: .bottom) {
+                        SyncQueueView()
+                            .frame(width: 350, height: 450)
                     }
+
+                    Button {
+                        Task {
+                            await refreshMemos()
+                        }
+                    } label: {
+                        if appState.isLoading {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                    }
+                    .disabled(appState.isLoading)
+                    .help(String(localized: "Refresh", comment: "Help text for refresh button"))
+                    .accessibilityLabel(String(localized: "Refresh Memos", comment: "Accessibility label for refresh button"))
                 }
-                .disabled(appState.isLoading)
-                .help(String(localized: "Refresh", comment: "Help text for refresh button"))
-                .accessibilityLabel(String(localized: "Refresh Memos", comment: "Accessibility label for refresh button"))
 
                 Button {
                     showComposeSheet = true
@@ -300,8 +332,15 @@ struct MemoListView: View {
         .sheet(item: $memoToEdit) { memo in
             ComposeMemoView(editingMemo: memo)
         }
+        .sheet(item: $aiMemoTarget) { memo in
+            AIAssistantView(memo: memo)
+                .environment(appState)
+        }
         .sheet(isPresented: $showComposeSheet) {
             ComposeMemoView()
+        }
+        .task {
+            aiAvailabilityState = await AIAssistantAvailabilityState.current()
         }
         .onChange(of: appState.sidebarSelection) { _, _ in
             displayedMemoCount = pageSize
@@ -465,23 +504,25 @@ struct MemoListView: View {
                         .frame(width: 300, height: 400)
                     }
 
-                    Menu {
-                        ForEach(MemoVisibility.creatableCases, id: \.self) { vis in
-                            Button {
-                                quickCaptureVisibility = vis
-                            } label: {
-                                Label(vis.displayName, systemImage: vis.icon)
+                    if !appState.isLocalMode {
+                        Menu {
+                            ForEach(MemoVisibility.creatableCases, id: \.self) { vis in
+                                Button {
+                                    quickCaptureVisibility = vis
+                                } label: {
+                                    Label(vis.displayName, systemImage: vis.icon)
+                                }
                             }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: quickCaptureVisibility.icon)
+                                Text(quickCaptureVisibility.displayName)
+                            }
+                            .font(LiquidGlassTheme.typography.caption)
+                            .foregroundColor(LiquidGlassTheme.colors.secondaryText)
                         }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: quickCaptureVisibility.icon)
-                            Text(quickCaptureVisibility.displayName)
-                        }
-                        .font(LiquidGlassTheme.typography.caption)
-                        .foregroundColor(LiquidGlassTheme.colors.secondaryText)
+                        .menuStyle(.borderlessButton)
                     }
-                    .menuStyle(.borderlessButton)
 
                     Spacer()
 
@@ -546,9 +587,13 @@ struct MemoListView: View {
             VStack(spacing: 12) {
                 ForEach(pinned) { memo in
                     NavigationLink(value: memo) {
-                        MemoCard(memo: memo, onEdit: {
-                            memoToEdit = memo
-                        })
+                        MemoCard(
+                            memo: memo,
+                            onEdit: { memoToEdit = memo },
+                            onOpenAI: (enableAIFeatures && aiAvailabilityState.isAvailable)
+                                ? { aiMemoTarget = memo }
+                                : nil
+                        )
                     }
                     .buttonStyle(.plain)
                     .id(memo.name)
@@ -569,9 +614,13 @@ struct MemoListView: View {
                     VStack(spacing: 12) {
                         ForEach(group.memos) { memo in
                             NavigationLink(value: memo) {
-                                MemoCard(memo: memo, onEdit: {
-                                    memoToEdit = memo
-                                })
+                                MemoCard(
+                                    memo: memo,
+                                    onEdit: { memoToEdit = memo },
+                                    onOpenAI: (enableAIFeatures && aiAvailabilityState.isAvailable)
+                                        ? { aiMemoTarget = memo }
+                                        : nil
+                                )
                             }
                             .buttonStyle(.plain)
                             .id(memo.name)
@@ -615,6 +664,8 @@ struct MemoListView: View {
         let extractedTags = MemoUtility.extractTags(from: trimmed)
         let attachmentNames = quickCaptureAttachments.map { $0.name }
 
+        let effectiveVisibility: MemoVisibility = appState.isLocalMode ? .private : quickCaptureVisibility
+
         do {
             // 1. Create locally with temporary ID
             let tempId = "local_\(UUID().uuidString)"
@@ -624,7 +675,7 @@ struct MemoListView: View {
                 content: trimmed,
                 createdAt: Date(),
                 updatedAt: Date(),
-                visibility: quickCaptureVisibility,
+                visibility: effectiveVisibility,
                 pinned: false,
                 state: .normal,
                 tags: extractedTags,
@@ -640,7 +691,7 @@ struct MemoListView: View {
             if !appState.isLocalMode {
                 let payload = MemoPayload(
                     content: trimmed,
-                    visibility: quickCaptureVisibility.rawValue,
+                    visibility: effectiveVisibility.rawValue,
                     pinned: false,
                     tags: extractedTags,
                     attachmentNames: attachmentNames,
@@ -654,6 +705,7 @@ struct MemoListView: View {
                 LocalDatabase.shared.context.insert(task)
             }
             try LocalDatabase.shared.context.save()
+            WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
 
             // Trigger background sync
             SyncEngine.shared.triggerSync()
@@ -757,6 +809,19 @@ struct MemoListView: View {
         }
     }
     private func uploadQuickPhoto(data: Data) {
+        if appState.isLocalMode {
+            let attachment = Attachment(
+                name: "local/attachments/\(UUID().uuidString)",
+                filename: "photo_\(Int(Date().timeIntervalSince1970)).jpg",
+                type: "image/jpeg",
+                size: Int64(data.count),
+                content: data.base64EncodedString()
+            )
+            quickCaptureAttachments.append(attachment)
+            isQuickUploading = false
+            return
+        }
+
         isQuickUploading = true
         Task {
             do {
@@ -841,6 +906,7 @@ struct MemoCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let memo: Memo
     var onEdit: () -> Void
+    var onOpenAI: (() -> Void)? = nil
 
     @State private var isHovered = false
     @State private var showDeleteConfirmation = false
@@ -957,6 +1023,16 @@ struct MemoCard: View {
                 systemImage: "pencil")
         }
 
+        if let onOpenAI {
+            Button {
+                onOpenAI()
+            } label: {
+                Label(
+                    String(localized: "Apple Intelligence", comment: "Context menu item to open AI assistant"),
+                    systemImage: AIAssistantAvailabilityState.standardIconName)
+            }
+        }
+
         Button {
             Task {
                 if memo.state == .archived {
@@ -983,14 +1059,16 @@ struct MemoCard: View {
                 systemImage: "doc.on.doc")
         }
 
-        Button {
-            copyLink()
-        } label: {
-            Label(
-                String(
-                    localized: "Copy Link",
-                    comment: "Context menu item to copy memo link"),
-                systemImage: "link")
+        if !appState.isLocalMode {
+            Button {
+                copyLink()
+            } label: {
+                Label(
+                    String(
+                        localized: "Copy Link",
+                        comment: "Context menu item to copy memo link"),
+                    systemImage: "link")
+            }
         }
 
         Divider()
@@ -1018,10 +1096,12 @@ struct MemoCard: View {
                     .accessibilityLabel(String(localized: "Pinned", comment: "Accessibility label for pinned icon"))
             }
 
-            Image(systemName: memo.visibility.icon)
-                .font(LiquidGlassTheme.typography.caption2)
-                .foregroundStyle(LiquidGlassTheme.colors.tertiaryText)
-                .accessibilityLabel(memo.visibility.displayName)
+            if !appState.isLocalMode {
+                Image(systemName: memo.visibility.icon)
+                    .font(LiquidGlassTheme.typography.caption2)
+                    .foregroundStyle(LiquidGlassTheme.colors.tertiaryText)
+                    .accessibilityLabel(memo.visibility.displayName)
+            }
 
             if memo.isPendingSync {
                 Image(systemName: "icloud.and.arrow.up")
@@ -1317,6 +1397,7 @@ struct MemoCard: View {
 
             if appState.isLocalMode {
                 try LocalDatabase.shared.context.save()
+                WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
                 return
             }
             
@@ -1371,12 +1452,14 @@ struct MemoCard: View {
                 LocalDatabase.shared.deletePendingOutboxTasks(forMemoId: memo.name)
                 LocalDatabase.shared.deleteMemo(memo)
                 try LocalDatabase.shared.context.save()
+                WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
                 return
             }
 
             if appState.isLocalMode {
                 LocalDatabase.shared.deleteMemo(memo)
                 try LocalDatabase.shared.context.save()
+                WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
                 return
             }
             
@@ -1393,6 +1476,7 @@ struct MemoCard: View {
             LocalDatabase.shared.deleteMemo(memo)
             
             try LocalDatabase.shared.context.save()
+            WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
             SyncEngine.shared.triggerSync()
         } catch {
             appState.errorMessage = error.localizedDescription

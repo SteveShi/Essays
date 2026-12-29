@@ -283,10 +283,10 @@ class AppState {
     private func setupConnectivityActions() {
         NetworkMonitor.shared.onConnectedChange = { [weak self] isConnected in
             Task { @MainActor in
-                // Independently check server reachability whenever connectivity changes
-                self?.checkServerReachability()
+                guard let self, !self.isLocalMode else { return }
+                self.checkServerReachability()
                 if isConnected {
-                    self?.syncPendingMemos()
+                    SyncEngine.shared.triggerSync()
                 }
             }
         }
@@ -296,8 +296,9 @@ class AppState {
         // Check connectivity and trigger background sync every 5 minutes
         Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                self?.checkServerReachability()
-                if self?.isServerReachable == true {
+                guard let self, !self.isLocalMode else { return }
+                self.checkServerReachability()
+                if self.isServerReachable {
                     SyncEngine.shared.triggerSync()
                 }
             }
@@ -439,9 +440,15 @@ class AppState {
         }
     }
 
-    private func syncPendingMemos() {
-        // 同步逻辑将在后续 MemosAPIClient 改造中完善
-        Self.logger.debug("Network restored, checking for pending syncs")
+    private func normalizeSelectionForActiveMode() {
+        guard isLocalMode else { return }
+        switch sidebarSelection {
+        case .publicMemos, .protectedMemos, .privateMemos, .spaceMemos:
+            sidebarSelection = .all
+            updateFiltersFromSelection()
+        default:
+            break
+        }
     }
 
     /// 仅在 memos 原始数据改变时调用的昂贵计算（日历点位、字典索引、全局计数）
@@ -488,6 +495,7 @@ class AppState {
         self.imageAttachmentMemosCount = memos.reduce(0) { count, memo in
             count + memo.attachments.filter { $0.isImage }.count
         }
+        WidgetSnapshotService.sync(memos: memos)
     }
 
     func loadSavedCredentials() {
@@ -502,6 +510,7 @@ class AppState {
                 currentUser = User.localUser(displayName: account.displayName, avatarUrl: account.avatarPath)
                 accountReauthNeeded = nil
                 isLoggedIn = true
+                normalizeSelectionForActiveMode()
             case .remote:
                 serverURL = account.serverURL ?? ""
                 accessToken = (try? KeychainManager.getToken(for: account.id)) ?? ""
@@ -599,6 +608,7 @@ class AppState {
         memos = []
         tags = []
         selectedMemoForDetail = nil
+        WidgetSnapshotService.clear()
     }
     
     /// 切换到指定账户
@@ -820,6 +830,7 @@ class AppState {
         do {
             if isLocalMode {
                 try LocalDatabase.shared.context.save()
+                WidgetSnapshotService.syncFromDatabase(accountID: activeAccountID)
                 return
             }
 
@@ -832,6 +843,7 @@ class AppState {
             let task = OutboxTask(type: .archiveMemo, payload: payloadData, memoId: memo.name)
             LocalDatabase.shared.context.insert(task)
             try LocalDatabase.shared.context.save()
+            WidgetSnapshotService.syncFromDatabase(accountID: activeAccountID)
             SyncEngine.shared.triggerSync()
         } catch {
             // Revert on failure
@@ -850,6 +862,7 @@ class AppState {
         do {
             if isLocalMode {
                 try LocalDatabase.shared.context.save()
+                WidgetSnapshotService.syncFromDatabase(accountID: activeAccountID)
                 return
             }
 
@@ -862,6 +875,7 @@ class AppState {
             let task = OutboxTask(type: .unarchiveMemo, payload: payloadData, memoId: memo.name)
             LocalDatabase.shared.context.insert(task)
             try LocalDatabase.shared.context.save()
+            WidgetSnapshotService.syncFromDatabase(accountID: activeAccountID)
             SyncEngine.shared.triggerSync()
         } catch {
             // Revert on failure

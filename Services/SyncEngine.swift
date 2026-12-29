@@ -92,6 +92,10 @@ class SyncEngine {
             // 2. Pull changes from server (even if outbox had tasks, we want the latest state)
             // This captures server-side archives, deletes, and new memos.
             await pullLatestMemos()
+            let activeAccountID = AccountManager.shared.activeAccount.map {
+                AppState.accountIdentifier(for: $0)
+            } ?? "local"
+            WidgetSnapshotService.syncFromDatabase(accountID: activeAccountID)
             
         } catch {
             Self.logger.error("Sync failed: \(error.localizedDescription, privacy: .private)")

@@ -34,14 +34,16 @@ struct SyncQueueView: View {
             
             Spacer()
             
-            Button {
-                SyncEngine.shared.triggerSync()
-            } label: {
-                Image(systemName: "arrow.clockwise.icloud")
+            if !appState.isLocalMode {
+                Button {
+                    SyncEngine.shared.triggerSync()
+                } label: {
+                    Image(systemName: "arrow.clockwise.icloud")
+                }
+                .disabled(SyncEngine.shared.isSyncing)
+                .help(String(localized: "Sync Now", comment: "Trigger sync button"))
+                .accessibilityLabel(String(localized: "Sync Now", comment: "Accessibility label for trigger sync button"))
             }
-            .disabled(SyncEngine.shared.isSyncing)
-            .help(String(localized: "Sync Now", comment: "Trigger sync button"))
-            .accessibilityLabel(String(localized: "Sync Now", comment: "Accessibility label for trigger sync button"))
         }
         .padding()
     }
@@ -178,9 +180,18 @@ struct SyncQueueView: View {
     
     private var emptyStateView: some View {
         ContentUnavailableView {
-            Label(String(localized: "Queue Clear", comment: "Empty queue title"), systemImage: "checkmark.icloud")
+            Label(
+                appState.isLocalMode
+                    ? String(localized: "Local Mode", comment: "Sync queue empty title in local mode")
+                    : String(localized: "Queue Clear", comment: "Empty queue title"),
+                systemImage: appState.isLocalMode ? "internaldrive.fill" : "checkmark.icloud"
+            )
         } description: {
-            Text(String(localized: "All local changes have been synchronized with the server.", comment: "Empty queue description"))
+            Text(
+                appState.isLocalMode
+                    ? String(localized: "Changes are saved directly on this device without cloud synchronization.", comment: "Sync queue empty description in local mode")
+                    : String(localized: "All local changes have been synchronized with the server.", comment: "Empty queue description")
+            )
         }
     }
 }

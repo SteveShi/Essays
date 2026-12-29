@@ -19,28 +19,60 @@ struct MemoIntent: AppIntent {
     
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        var memoContent = content
+        var memoContent = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let tags = tags, !tags.isEmpty {
+            let tagList = tags
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .map { $0.hasPrefix("#") ? $0 : "#\($0)" }
+            if !tagList.isEmpty {
+                memoContent += "\n\n" + tagList.joined(separator: " ")
+            }
+        }
+
         let activeAccount = AccountManager.shared.activeAccount
-        let serverURL = activeAccount?.serverURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedAccount = LocalDatabase.shared.activateStore(for: activeAccount) ?? activeAccount
+
+        if resolvedAccount?.mode == .local || AccountManager.shared.isLocalMode {
+            let extractedTags = MemoUtility.extractTags(from: memoContent)
+            let tempId = "local_\(UUID().uuidString)"
+            let newMemo = Memo(
+                name: tempId,
+                numericID: "",
+                content: memoContent,
+                visibility: .private,
+                tags: extractedTags,
+                attachments: [],
+                location: nil,
+                accountID: "local",
+                isPendingSync: false
+            )
+            LocalDatabase.shared.context.insert(newMemo)
+            LocalDatabase.shared.syncReferenceRelations(for: newMemo, content: memoContent)
+            try LocalDatabase.shared.context.save()
+            WidgetSnapshotService.syncFromDatabase(accountID: "local")
+            return .result(value: String(localized: "Saved memo locally.", comment: "App Intent result for local mode"))
+        }
+
+        let serverURL = resolvedAccount?.serverURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let accessToken = AccountManager.shared.activeAccessToken?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        
+
         guard !serverURL.isEmpty, !accessToken.isEmpty else {
             throw MemoIntentError.missingCredentials
         }
-        
+
         MemosAPIClient.shared.configure(
             serverURL: serverURL,
             accessToken: accessToken,
-            apiVersion: activeAccount?.apiVersion ?? .v1
+            apiVersion: resolvedAccount?.apiVersion ?? .v1
         )
-        
-        if let tags = tags, !tags.isEmpty {
-            let tagList = tags.split(separator: ",").map { "#\($0.trimmingCharacters(in: .whitespaces))" }
-            memoContent += "\n\n" + tagList.joined(separator: " ")
-        }
-        
+
         do {
             let memo = try await MemosAPIClient.shared.createMemo(content: memoContent)
+            if let resolvedAccount {
+                WidgetSnapshotService.syncFromDatabase(accountID: AppState.accountIdentifier(for: resolvedAccount))
+            }
             return .result(value: "Memo created successfully: \(memo.name)")
         } catch {
             throw error

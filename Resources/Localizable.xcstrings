@@ -260,6 +260,23 @@
         }
       }
     },
+    "AI Assistant requires macOS 26.0+ or iOS 26.0+.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Assistant requires macOS 26.0+ or iOS 26.0+."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 助手需要 macOS 26.0+ 或 iOS 26.0+。"
+          }
+        }
+      }
+    },
     "AI Model Not Ready": {
       "extractionState": "manual",
       "localizations": {
@@ -565,6 +582,23 @@
         }
       }
     },
+    "Add Tags to Memo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Tags to Memo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加标签到便签"
+          }
+        }
+      }
+    },
     "Add more details and examples": {
       "extractionState": "manual",
       "localizations": {
@@ -610,6 +644,23 @@
         }
       }
     },
+    "All suggested tags are already present.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All suggested tags are already present."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有推荐标签均已存在。"
+          }
+        }
+      }
+    },
     "Appearance": {
       "extractionState": "manual",
       "localizations": {
@@ -644,6 +695,23 @@
         }
       }
     },
+    "Apple Intelligence Disabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence Disabled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 智能未开启"
+          }
+        }
+      }
+    },
     "Apple Intelligence Off": {
       "extractionState": "manual",
       "localizations": {
@@ -661,6 +729,40 @@
         }
       }
     },
+    "Apple Intelligence Preparing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence Preparing"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 智能准备中"
+          }
+        }
+      }
+    },
+    "Apple Intelligence Unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence Unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple 智能不可用"
+          }
+        }
+      }
+    },
     "Apple Intelligence is available.": {
       "extractionState": "manual",
       "localizations": {
@@ -674,6 +776,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple 智能可用。"
+          }
+        }
+      }
+    },
+    "Apple Intelligence is not available for third-party apps on this device or region.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence is not available for third-party apps on this device or region."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前设备或所在地区暂不支持第三方应用调用 Apple 智能。"
           }
         }
       }
@@ -770,6 +889,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已归档"
+          }
+        }
+      }
+    },
+    "Archives and Markdown exports include text, images, references, comments, locations, tags, and archive state.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archives and Markdown exports include text, images, references, comments, locations, tags, and archive state."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "归档与 Markdown 导出包含文本、图片、引用、评论、位置、标签与归档状态。"
           }
         }
       }
@@ -910,6 +1046,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "需要身份验证"
+          }
+        }
+      }
+    },
+    "Auto (Chinese ↔ English)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto (Chinese ↔ English)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动（中英互译）"
           }
         }
       }
@@ -1231,6 +1384,23 @@
         }
       }
     },
+    "Changes are saved directly on this device without cloud synchronization.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes are saved directly on this device without cloud synchronization."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改直接保存在本机，无需云端同步。"
+          }
+        }
+      }
+    },
     "Check for Updates...": {
       "extractionState": "manual",
       "localizations": {
@@ -1346,6 +1516,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择文件夹…"
+          }
+        }
+      }
+    },
+    "Choose a folder to export your memos as Markdown files.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder to export your memos as Markdown files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择用于导出 Markdown 便签文件的文件夹。"
           }
         }
       }
@@ -1752,6 +1939,40 @@
         }
       }
     },
+    "Copied to clipboard.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied to clipboard."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制到剪贴板。"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制"
+          }
+        }
+      }
+    },
     "Copy Content": {
       "extractionState": "manual",
       "localizations": {
@@ -1821,6 +2042,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "创建笔记"
+          }
+        }
+      }
+    },
+    "Create or select a memo to use Apple Intelligence.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create or select a memo to use Apple Intelligence."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建或选择一条便签以使用 Apple 智能。"
           }
         }
       }
@@ -2555,6 +2793,40 @@
         }
       }
     },
+    "Enable Apple Intelligence": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Apple Intelligence"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用 Apple 智能"
+          }
+        }
+      }
+    },
+    "Enable Apple Intelligence in System Settings > Apple Intelligence & Siri.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Apple Intelligence in System Settings > Apple Intelligence & Siri."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在「系统设置 > Apple 智能与 Siri」中开启 Apple 智能。"
+          }
+        }
+      }
+    },
     "Enable Dropbox API sync": {
       "extractionState": "manual",
       "localizations": {
@@ -2708,6 +2980,40 @@
         }
       }
     },
+    "Exit Local Mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit Local Mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出本地模式"
+          }
+        }
+      }
+    },
+    "Exit Local Mode?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit Local Mode?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出本地模式？"
+          }
+        }
+      }
+    },
     "Expand": {
       "extractionState": "manual",
       "localizations": {
@@ -2772,6 +3078,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出数据"
+          }
+        }
+      }
+    },
+    "Export Markdown…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Markdown…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出为 Markdown…"
+          }
+        }
+      }
+    },
+    "Exported %lld memos (%lld attachments) to Markdown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported %lld memos (%lld attachments) to Markdown."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导出 %lld 条便签（%lld 个附件）为 Markdown。"
           }
         }
       }
@@ -2885,6 +3225,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Français"
+          }
+        }
+      }
+    },
+    "French": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "French"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "法语"
           }
         }
       }
@@ -3302,6 +3659,23 @@
         }
       }
     },
+    "Japanese": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanese"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日语"
+          }
+        }
+      }
+    },
     "Jump to Date": {
       "extractionState": "manual",
       "localizations": {
@@ -3482,6 +3856,23 @@
         }
       }
     },
+    "Local Mode — stored on this device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Mode — stored on this device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地模式 — 仅存储于本机"
+          }
+        }
+      }
+    },
     "Local cached images will be cleared. You can sign in again at any time.": {
       "extractionState": "manual",
       "localizations": {
@@ -3629,6 +4020,23 @@
         }
       }
     },
+    "Markdown export failed: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown export failed: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown 导出失败：%@"
+          }
+        }
+      }
+    },
     "Me": {
       "extractionState": "manual",
       "localizations": {
@@ -3681,6 +4089,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Memo详情"
+          }
+        }
+      }
+    },
+    "Memo updated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memo updated."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "便签已更新。"
           }
         }
       }
@@ -4018,6 +4443,23 @@
         }
       }
     },
+    "No Memo Selected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Memo Selected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未选择便签"
+          }
+        }
+      }
+    },
     "No Memos Yet": {
       "extractionState": "manual",
       "localizations": {
@@ -4219,6 +4661,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "离线优先的本地闪念空间"
+          }
+        }
+      }
+    },
+    "On-device Apple Intelligence model is downloading or preparing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On-device Apple Intelligence model is downloading or preparing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备端 Apple 智能模型正在下载或准备中。"
           }
         }
       }
@@ -4755,6 +5214,23 @@
         }
       }
     },
+    "Recheck Availability": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recheck Availability"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新检测可用性"
+          }
+        }
+      }
+    },
     "Recheck Connection": {
       "extractionState": "manual",
       "localizations": {
@@ -4970,6 +5446,23 @@
         }
       }
     },
+    "Replace Memo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace Memo"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换便签内容"
+          }
+        }
+      }
+    },
     "Replace current data when importing": {
       "extractionState": "manual",
       "localizations": {
@@ -5026,6 +5519,23 @@
         }
       }
     },
+    "Reveal in Finder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal in Finder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在访达中显示"
+          }
+        }
+      }
+    },
     "Sat": {
       "extractionState": "manual",
       "localizations": {
@@ -5077,6 +5587,23 @@
         }
       }
     },
+    "Save as Comment": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save as Comment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存为评论"
+          }
+        }
+      }
+    },
     "Save to Files": {
       "extractionState": "manual",
       "localizations": {
@@ -5101,6 +5628,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存的账户"
+          }
+        }
+      }
+    },
+    "Saved as comment.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved as comment."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存为评论。"
+          }
+        }
+      }
+    },
+    "Saved memo locally.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved memo locally."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将便签保存至本地。"
           }
         }
       }
@@ -5619,6 +6180,23 @@
         }
       }
     },
+    "Simplified Chinese": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simplified Chinese"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "简体中文"
+          }
+        }
+      }
+    },
     "Space": {
       "extractionState": "manual",
       "localizations": {
@@ -5632,6 +6210,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "空间"
+          }
+        }
+      }
+    },
+    "Spanish": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spanish"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "西班牙语"
           }
         }
       }
@@ -5714,6 +6309,23 @@
         }
       }
     },
+    "Storage Mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage Mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储模式"
+          }
+        }
+      }
+    },
     "Strikethrough": {
       "extractionState": "manual",
       "localizations": {
@@ -5738,6 +6350,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "推荐标签"
+          }
+        }
+      }
+    },
+    "Suggest Tags with Apple Intelligence": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest Tags with Apple Intelligence"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 Apple 智能推荐标签"
           }
         }
       }
@@ -5973,6 +6602,23 @@
         }
       }
     },
+    "Tags added to memo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags added to memo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签已添加到便签。"
+          }
+        }
+      }
+    },
     "Take Photo": {
       "extractionState": "manual",
       "localizations": {
@@ -5986,6 +6632,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拍照"
+          }
+        }
+      }
+    },
+    "Target Language": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target Language"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标语言"
           }
         }
       }
@@ -6261,6 +6924,57 @@
         }
       }
     },
+    "Traditional Chinese": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traditional Chinese"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繁体中文"
+          }
+        }
+      }
+    },
+    "Translate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译"
+          }
+        }
+      }
+    },
+    "Translate to another language": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate to another language"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译为其他语言"
+          }
+        }
+      }
+    },
     "Translation": {
       "extractionState": "manual",
       "localizations": {
@@ -6415,6 +7129,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "不支持的 Memos API 版本"
+          }
+        }
+      }
+    },
+    "Unsupported OS Version": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsupported OS Version"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统版本不支持"
           }
         }
       }
@@ -6806,6 +7537,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "昨天"
+          }
+        }
+      }
+    },
+    "Your local memos and attachments remain saved on this device. You can switch back to your local account at any time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your local memos and attachments remain saved on this device. You can switch back to your local account at any time."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的本地便签与附件仍保存在本机，随时可以切回本地账户。"
           }
         }
       }

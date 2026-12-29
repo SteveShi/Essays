@@ -4,6 +4,40 @@ All notable changes to this project will be documented in this file.
 
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-29
+
+### Added
+- 🧠 **On-Device Apple Intelligence (Foundation Models)**: Restored and redesigned the native Apple Intelligence writing assistant using `FoundationModels` (macOS 26+ / iOS 26+) with per-request isolated sessions. Supports Summarize, Improve Writing, Expand, Generate Tags, Related Ideas, and Translation, with one-click write-back (Replace Memo, Add Tags, Save as Comment) across both local and remote accounts.
+- 📝 **Batch Markdown Export**: Added a full Markdown exporter in Settings that outputs standalone `.md` files with YAML frontmatter (omitting remote visibility in local mode), relative `attachments/` files, appended comments, and an `INDEX.md` overview.
+- 🧩 **Live Widget Snapshot Sync**: Wired `WidgetSnapshotService` into memo creation, editing, pinning, archiving, deletion, sync, import, and App Intents so `EssaysWidget` reflects live memo counts and recent notes.
+
+### Changed
+- 🧹 **Streamlined Local Mode Experience**: Hidden server-only controls when using a local account—including the sidebar Visibility section, visibility pickers in Quick Capture / Compose / Quick Input, card visibility icons, toolbar Sync Queue and Refresh buttons, and Copy Link—while defaulting local memos to private and updating Settings/Sign-Out wording to "Storage Mode" and "Exit Local Mode".
+- 🏷️ **Standard Apple Intelligence Iconography & Regional Gating**: Standardized all Apple Intelligence entry points onto the native `apple.intelligence` SF Symbol; automatically hides main-UI entry points when third-party `FoundationModels` access is unavailable on the device or region (such as mainland China), while keeping Settings controls visibly disabled with clear availability explanations.
+
+### Fixed
+- 📷 **Local Mode Quick-Capture Photo Upload**: Fixed an issue where camera capture in the Quick Capture bar attempted to call the remote attachment API in local mode instead of storing the attachment locally.
+- 🗣️ **Local Mode Siri & Shortcuts Support**: Updated the Create Memo App Intent to persist directly to SwiftData and refresh widget snapshots when running in local mode.
+
+---
+
+### Chinese
+
+### 新增
+- 🧠 **恢复并重构端侧 Apple 智能（Foundation Models）**：基于 macOS 26+ / iOS 26+ 原生 `FoundationModels` 重构端侧写作助手（每次请求独立会话避免上下文溢出），支持摘要、润色改写、扩写、生成标签、相关想法与多语言翻译，并支持一键写回（替换便签内容、添加标签、存为评论），本地与远程账户均可使用。
+- 📝 **Markdown 批量导出**：在设置页新增「导出为 Markdown…」，生成带 YAML Frontmatter（本地模式自动省略可见性字段）、`attachments/` 相对路径附件、评论章节及 `INDEX.md` 索引的完整目录。
+- 🧩 **小组件快照实时同步**：补齐 `WidgetSnapshotService` 写入链路，在便签增删改、置顶、归档、同步、导入及快捷指令写入时实时更新桌面小组件数据。
+
+### 变更
+- 🧹 **本地账户模式全面瘦身**：纯本地模式下自动隐藏无意义的云端元素（侧栏可见范围分组、快速记录/编辑器/悬浮框可见性选择器、卡片锁图标、工具栏同步队列与刷新按钮、复制链接菜单）；切入本地模式时自动重置失效筛选，并将相关文案优化为「存储模式」与「退出本地模式」（明确保留本机数据）。
+- 🏷️ **标准 Apple 智能图标与地区门控适配**：全量统一使用系统原生 `apple.intelligence` 星环图标；检测到设备或所在地区（如中国大陆）暂不支持第三方调用 Apple 智能时，主界面自动隐藏入口，设置页选项置灰禁用并清晰展示原因。
+
+### 修复
+- 📷 **修复本地模式快速记录拍照报错**：为快速记录栏的拍照上传补齐本地附件存储分支，不再误调远程上传接口。
+- 🗣️ **修复本地模式 Siri / 快捷指令写入失败**：App Intent「创建便签」现支持在本地模式下直接落盘至本地数据库并刷新小组件。
+
+---
+
 ## [3.0.0] - 2026-12-29
 
 ### Added

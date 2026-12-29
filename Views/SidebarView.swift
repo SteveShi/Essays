@@ -138,12 +138,14 @@ struct SidebarView: View {
                 sidebarRow(.attachments, icon: "photo.on.rectangle.angled", title: String(localized: "Attachments", comment: "Sidebar item for image gallery"), count: metrics.attachmentCount)
             }
 
-            Section(String(localized: "Visibility", comment: "Sidebar section header for visibility filters")) {
-                sidebarRow(.publicMemos, icon: "globe", title: String(localized: "Public", comment: "Sidebar item for public memos"), count: metrics.publicCount)
-                sidebarRow(.protectedMemos, icon: MemoVisibility.protected.icon, title: MemoVisibility.protected.displayName, count: metrics.protectedCount)
-                sidebarRow(.privateMemos, icon: "lock", title: String(localized: "Private", comment: "Sidebar item for private memos"), count: metrics.privateCount)
-                if metrics.spaceCount > 0 {
-                    sidebarRow(.spaceMemos, icon: MemoVisibility.space.icon, title: MemoVisibility.space.displayName, count: metrics.spaceCount)
+            if !appState.isLocalMode {
+                Section(String(localized: "Visibility", comment: "Sidebar section header for visibility filters")) {
+                    sidebarRow(.publicMemos, icon: "globe", title: String(localized: "Public", comment: "Sidebar item for public memos"), count: metrics.publicCount)
+                    sidebarRow(.protectedMemos, icon: MemoVisibility.protected.icon, title: MemoVisibility.protected.displayName, count: metrics.protectedCount)
+                    sidebarRow(.privateMemos, icon: "lock", title: String(localized: "Private", comment: "Sidebar item for private memos"), count: metrics.privateCount)
+                    if metrics.spaceCount > 0 {
+                        sidebarRow(.spaceMemos, icon: MemoVisibility.space.icon, title: MemoVisibility.space.displayName, count: metrics.spaceCount)
+                    }
                 }
             }
 
@@ -202,16 +204,27 @@ struct SidebarView: View {
         }
         #endif
         .confirmationDialog(
-            String(localized: "Sign Out of Current Account?", comment: "Sign out confirmation title"),
+            appState.isLocalMode
+                ? String(localized: "Exit Local Mode?", comment: "Exit local mode confirmation title")
+                : String(localized: "Sign Out of Current Account?", comment: "Sign out confirmation title"),
             isPresented: $showSignOutConfirmation,
             titleVisibility: .visible
         ) {
-            Button(String(localized: "Sign Out", comment: "Confirm sign out action"), role: .destructive) {
+            Button(
+                appState.isLocalMode
+                    ? String(localized: "Exit Local Mode", comment: "Confirm exiting local mode action")
+                    : String(localized: "Sign Out", comment: "Confirm sign out action"),
+                role: .destructive
+            ) {
                 appState.clearCredentials()
             }
             Button(String(localized: "Cancel", comment: "Cancel button"), role: .cancel) {}
         } message: {
-            Text(String(localized: "Local cached images will be cleared. You can sign in again at any time.", comment: "Sign out confirmation message"))
+            Text(
+                appState.isLocalMode
+                    ? String(localized: "Your local memos and attachments remain saved on this device. You can switch back to your local account at any time.", comment: "Exit local mode confirmation message")
+                    : String(localized: "Local cached images will be cleared. You can sign in again at any time.", comment: "Sign out confirmation message")
+            )
         }
         .confirmationDialog(
             String(localized: "Delete Account?", comment: "Confirmation title for deleting a saved account"),
@@ -360,7 +373,11 @@ struct SidebarView: View {
                     .foregroundStyle(status.color)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .help(appState.lastConnectionError ?? String(localized: "Connection Status", comment: "Tooltip for connection status label"))
+                .help(
+                    appState.isLocalMode
+                        ? String(localized: "Local Mode — stored on this device", comment: "Tooltip for local mode indicator")
+                        : (appState.lastConnectionError ?? String(localized: "Connection Status", comment: "Tooltip for connection status label"))
+                )
                 .accessibilityElement(children: .combine)
 
                 Spacer()
@@ -443,7 +460,12 @@ struct SidebarView: View {
                     Button(role: .destructive) {
                         showSignOutConfirmation = true
                     } label: {
-                        Label(String(localized: "Sign Out", comment: "Menu item for signing out"), systemImage: "rectangle.portrait.and.arrow.right")
+                        Label(
+                            appState.isLocalMode
+                                ? String(localized: "Exit Local Mode", comment: "Menu item for exiting local mode")
+                                : String(localized: "Sign Out", comment: "Menu item for signing out"),
+                            systemImage: "rectangle.portrait.and.arrow.right"
+                        )
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")

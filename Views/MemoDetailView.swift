@@ -19,6 +19,9 @@ struct MemoDetailView: View {
 
     @State private var comments: [Memo] = []
     @State private var isLoadingComments = false
+    @AppStorage("enableAIFeatures") private var enableAIFeatures = true
+    @State private var aiAvailabilityState: AIAssistantAvailabilityState = .currentSync
+    @State private var showAIAssistant = false
     
     // API logic to fetch specific comments for this memo
     private func loadComments() {
@@ -78,10 +81,41 @@ struct MemoDetailView: View {
         .onAppear {
             loadComments()
         }
+        .task {
+            aiAvailabilityState = await AIAssistantAvailabilityState.current()
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             commentInputView
         }
         .navigationTitle(String(localized: "Memo Details", comment: "Detail view title"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                if enableAIFeatures && aiAvailabilityState.isAvailable {
+                    Button {
+                        showAIAssistant.toggle()
+                    } label: {
+                        Image(systemName: AIAssistantAvailabilityState.standardIconName)
+                    }
+                    .help(String(localized: "Apple Intelligence", comment: "Help text for detail AI assistant button"))
+                    .accessibilityLabel(String(localized: "Apple Intelligence", comment: "Accessibility label for detail AI assistant button"))
+                    #if os(macOS)
+                    .popover(isPresented: $showAIAssistant, arrowEdge: .bottom) {
+                        AIAssistantView(memo: memo) {
+                            loadComments()
+                        }
+                        .environment(appState)
+                    }
+                    #else
+                    .sheet(isPresented: $showAIAssistant) {
+                        AIAssistantView(memo: memo) {
+                            loadComments()
+                        }
+                        .environment(appState)
+                    }
+                    #endif
+                }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .syncCompleted)) { _ in
             loadComments()
         }

@@ -10,6 +10,8 @@ struct ComposeMemoView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("editorFontSize") private var editorFontSize: Double = 14
     @AppStorage("autoSave") private var autoSave = true
+    @AppStorage("enableAIFeatures") private var enableAIFeatures = true
+    @State private var aiAvailabilityState: AIAssistantAvailabilityState = .currentSync
     
     var editingMemo: Memo? = nil
     var isCommentEditor = false
@@ -129,6 +131,9 @@ struct ComposeMemoView: View {
             }
             isContentFocused = true
         }
+        .task {
+            aiAvailabilityState = await AIAssistantAvailabilityState.current()
+        }
         .onChange(of: content, initial: false) { _, newValue in
             updateSuggestedTags(from: newValue)
             if autoSave && editingMemo != nil {
@@ -235,7 +240,12 @@ struct ComposeMemoView: View {
                             Button {
                                 insertAISuggestedTag(tag)
                             } label: {
-                                Label("#\(tag)", systemImage: "sparkles")
+                                Label(
+                                    "#\(tag)",
+                                    systemImage: appState.supportsAITagSuggestions
+                                        ? "tag"
+                                        : AIAssistantAvailabilityState.standardIconName
+                                )
                                     .font(LiquidGlassTheme.typography.caption)
                                     .foregroundStyle(LiquidGlassTheme.colors.accent)
                                     .padding(.horizontal, 8)
@@ -283,56 +293,62 @@ struct ComposeMemoView: View {
         .padding(16)
     }
     
+    private var canSuggestAITags: Bool {
+        appState.supportsAITagSuggestions || (enableAIFeatures && aiAvailabilityState.isAvailable)
+    }
+
     private var footerView: some View {
         HStack(spacing: 16) {
-            #if os(iOS)
-            HStack(spacing: 4) {
-                Image(systemName: visibility.icon)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.secondary)
-
-                Menu {
-                    ForEach(MemoVisibility.creatableCases, id: \.self) { vis in
-                        Button {
-                            visibility = vis
-                        } label: {
-                            Label(vis.displayName, systemImage: vis.icon)
-                        }
-                    }
-                } label: {
-                    Text(visibility.displayName)
-                        .font(.callout)
+            if !appState.isLocalMode {
+                #if os(iOS)
+                HStack(spacing: 4) {
+                    Image(systemName: visibility.icon)
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.secondary)
-                }
-            }
-            #else
-            HStack(spacing: 4) {
-                Image(systemName: visibility.icon)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(LiquidGlassTheme.colors.secondaryText)
 
-                Menu {
-                    ForEach(MemoVisibility.creatableCases, id: \.self) { vis in
-                        Button {
-                            visibility = vis
-                        } label: {
-                            Label(vis.displayName, systemImage: vis.icon)
+                    Menu {
+                        ForEach(MemoVisibility.creatableCases, id: \.self) { vis in
+                            Button {
+                                visibility = vis
+                            } label: {
+                                Label(vis.displayName, systemImage: vis.icon)
+                            }
                         }
+                    } label: {
+                        Text(visibility.displayName)
+                            .font(.callout)
+                            .foregroundColor(.secondary)
                     }
-                } label: {
-                    Text(visibility.displayName)
-                        .font(LiquidGlassTheme.typography.callout)
-                        .foregroundColor(LiquidGlassTheme.colors.secondaryText)
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
+                #else
+                HStack(spacing: 4) {
+                    Image(systemName: visibility.icon)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(LiquidGlassTheme.colors.secondaryText)
+
+                    Menu {
+                        ForEach(MemoVisibility.creatableCases, id: \.self) { vis in
+                            Button {
+                                visibility = vis
+                            } label: {
+                                Label(vis.displayName, systemImage: vis.icon)
+                            }
+                        }
+                    } label: {
+                        Text(visibility.displayName)
+                            .font(LiquidGlassTheme.typography.callout)
+                            .foregroundColor(LiquidGlassTheme.colors.secondaryText)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                }
+                #endif
             }
-            #endif
 
             Spacer()
 
             HStack(spacing: 12) {
-                if !isCommentEditor && appState.supportsAITagSuggestions {
+                if !isCommentEditor && canSuggestAITags {
                     Button {
                         requestAITagSuggestions()
                     } label: {
@@ -340,13 +356,21 @@ struct ComposeMemoView: View {
                             ProgressView()
                                 .controlSize(.small)
                         } else {
-                            Image(systemName: "sparkles")
-                                .font(LiquidGlassTheme.typography.callout)
+                            Image(
+                                systemName: appState.supportsAITagSuggestions
+                                    ? "tag"
+                                    : AIAssistantAvailabilityState.standardIconName
+                            )
+                            .font(LiquidGlassTheme.typography.callout)
                         }
                     }
                     .buttonStyle(.borderless)
                     .disabled(content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isLoadingAISuggestedTags)
-                    .help(String(localized: "Suggest Tags with Server AI", comment: "Tooltip for AI tag suggestion button"))
+                    .help(
+                        appState.supportsAITagSuggestions
+                            ? String(localized: "Suggest Tags with Server AI", comment: "Tooltip for AI tag suggestion button")
+                            : String(localized: "Suggest Tags with Apple Intelligence", comment: "Tooltip for on-device AI tag suggestion button")
+                    )
                     .accessibilityLabel(String(localized: "Suggest Tags", comment: "Accessibility label for AI tag suggestion button"))
                 }
 
@@ -830,16 +854,30 @@ struct ComposeMemoView: View {
         isLoadingAISuggestedTags = true
         errorMessage = nil
         let candidates = appState.tags.map(\.name)
+        let useServerAI = appState.supportsAITagSuggestions
 
         Task {
             do {
-                let tags = try await MemosAPIClient.shared.suggestTags(
-                    content: draft,
-                    candidateTags: candidates
-                )
+                let tags: [String]
+                if useServerAI {
+                    tags = try await MemosAPIClient.shared.suggestTags(
+                        content: draft,
+                        candidateTags: candidates
+                    )
+                } else {
+                    #if canImport(FoundationModels)
+                    if #available(macOS 26.0, iOS 26.0, *) {
+                        tags = try await MemosAIAssistant.shared.generateTags(for: draft)
+                    } else {
+                        throw AIError.unavailable(AIAssistantAvailabilityState.unsupportedOS.localizedDescription)
+                    }
+                    #else
+                    throw AIError.unavailable(AIAssistantAvailabilityState.unsupportedOS.localizedDescription)
+                    #endif
+                }
                 await MainActor.run {
-                    let existing = Set(MemoUtility.extractTags(from: content))
-                    aiSuggestedTags = tags.filter { !existing.contains($0) }
+                    let existing = Set(MemoUtility.extractTags(from: content).map { $0.lowercased() })
+                    aiSuggestedTags = tags.filter { !existing.contains($0.lowercased()) }
                     isLoadingAISuggestedTags = false
                 }
             } catch {
@@ -895,12 +933,13 @@ struct ComposeMemoView: View {
     private func saveMemo() {
         let extractedTags = isCommentEditor ? [] : MemoUtility.extractTags(from: content)
         let attachmentNames = uploadedAttachments.map { $0.name }
+        let effectiveVisibility: MemoVisibility = appState.isLocalMode ? .private : visibility
         
         do {
             if let memo = editingMemo {
                 // 1. Update locally
                 memo.content = content
-                memo.visibility = visibility
+                memo.visibility = effectiveVisibility
                 memo.tags = extractedTags
                 memo.location = currentLocation
                 memo.updatedAt = Date()
@@ -916,7 +955,7 @@ struct ComposeMemoView: View {
                 // 2. Enqueue OutboxTask
                 let payload = MemoPayload(
                     content: content,
-                    visibility: visibility.rawValue,
+                    visibility: effectiveVisibility.rawValue,
                     pinned: memo.pinned,
                     tags: extractedTags,
                     attachmentNames: attachmentNames,
@@ -941,7 +980,7 @@ struct ComposeMemoView: View {
                     content: content,
                     createdAt: Date(),
                     updatedAt: Date(),
-                    visibility: visibility,
+                    visibility: effectiveVisibility,
                     pinned: false,
                     state: .normal,
                     tags: extractedTags,
@@ -957,7 +996,7 @@ struct ComposeMemoView: View {
                 if !appState.isLocalMode {
                     let payload = MemoPayload(
                         content: content,
-                        visibility: visibility.rawValue,
+                        visibility: effectiveVisibility.rawValue,
                         pinned: false,
                         tags: extractedTags,
                         attachmentNames: attachmentNames,
@@ -972,6 +1011,8 @@ struct ComposeMemoView: View {
                 }
                 try LocalDatabase.shared.context.save()
             }
+
+            WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
             
             // Trigger background sync
             SyncEngine.shared.triggerSync()

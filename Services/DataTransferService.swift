@@ -47,7 +47,237 @@ enum DataTransferService {
         let archive = try decoder.decode(EssaysDataArchive.self, from: data)
         let memos = archive.memos.map { $0.makeMemo(accountID: accountID) }
         LocalDatabase.shared.importMemos(memos, forAccountID: accountID, replaceExisting: replaceExisting)
+        WidgetSnapshotService.syncFromDatabase(accountID: accountID)
         return memos.count
+    }
+
+    struct MarkdownExportResult: Sendable {
+        let directoryURL: URL
+        let memoCount: Int
+        let attachmentCount: Int
+    }
+
+    static func exportMarkdownBundle(
+        forAccountID accountID: String,
+        isLocalMode: Bool,
+        into parentDirectoryURL: URL
+    ) throws -> MarkdownExportResult {
+        let allMemos = LocalDatabase.shared.fetchMemos(forAccountID: accountID)
+        let fileManager = FileManager.default
+
+        let bundleNameFormatter = DateFormatter()
+        bundleNameFormatter.locale = Locale(identifier: "en_US_POSIX")
+        bundleNameFormatter.dateFormat = "yyyyMMdd-HHmmss"
+        let baseFolderName = "Essays-Markdown-\(bundleNameFormatter.string(from: Date()))"
+        var bundleURL = parentDirectoryURL.appendingPathComponent(baseFolderName, isDirectory: true)
+        var duplicateIndex = 2
+        while fileManager.fileExists(atPath: bundleURL.path) {
+            bundleURL = parentDirectoryURL.appendingPathComponent("\(baseFolderName)-\(duplicateIndex)", isDirectory: true)
+            duplicateIndex += 1
+        }
+        try fileManager.createDirectory(at: bundleURL, withIntermediateDirectories: true)
+
+        // Separate top-level memos from comment memos using both parentName and comment relations.
+        var commentNames = Set<String>()
+        var commentsByParent: [String: [Memo]] = [:]
+        let memosByName = Dictionary(uniqueKeysWithValues: allMemos.map { ($0.name, $0) })
+
+        for memo in allMemos {
+            for relation in memo.relations where relation.type == .comment {
+                commentNames.insert(relation.relatedMemo)
+                if let commentMemo = memosByName[relation.relatedMemo] {
+                    commentsByParent[relation.memo, default: []].append(commentMemo)
+                }
+            }
+            if let parentName = memo.parentName, !parentName.isEmpty {
+                commentNames.insert(memo.name)
+                commentsByParent[parentName, default: []].append(memo)
+            }
+        }
+
+        let topLevelMemos = allMemos
+            .filter { !$0.isSystemCommentMemo && !commentNames.contains($0.name) }
+            .sorted { $0.createdAt > $1.createdAt }
+
+        let attachmentsDir = bundleURL.appendingPathComponent("attachments", isDirectory: true)
+        var createdAttachmentsDir = false
+        var exportedAttachments = 0
+        var usedAttachmentNames = Set<String>()
+        var usedFileNames = Set<String>()
+
+        let fileDateFormatter = DateFormatter()
+        fileDateFormatter.locale = Locale(identifier: "en_US_POSIX")
+        fileDateFormatter.dateFormat = "yyyy-MM-dd_HHmmss"
+
+        let indexDateFormatter = DateFormatter()
+        indexDateFormatter.locale = Locale(identifier: "en_US_POSIX")
+        indexDateFormatter.dateFormat = "yyyy-MM-dd HH:mm"
+
+        var indexEntries: [String] = []
+
+        for memo in topLevelMemos {
+            var seenComments = Set<String>()
+            let memoComments = (commentsByParent[memo.name] ?? [])
+                .filter { seenComments.insert($0.name).inserted }
+                .sorted { $0.createdAt < $1.createdAt }
+
+            var attachmentLinks: [String] = []
+            for attachment in memo.attachments {
+                if let base64 = attachment.content,
+                   !base64.isEmpty,
+                   let data = decodeAttachmentBase64(base64) {
+                    if !createdAttachmentsDir {
+                        try fileManager.createDirectory(at: attachmentsDir, withIntermediateDirectories: true)
+                        createdAttachmentsDir = true
+                    }
+                    let safeName = uniqueFilename(
+                        preferred: sanitizeFilename(attachment.filename.isEmpty ? "attachment" : attachment.filename),
+                        used: &usedAttachmentNames
+                    )
+                    let targetURL = attachmentsDir.appendingPathComponent(safeName)
+                    try data.write(to: targetURL, options: .atomic)
+                    exportedAttachments += 1
+                    let relativePath = "attachments/\(safeName)"
+                    if attachment.isImage {
+                        attachmentLinks.append("![\(attachment.filename)](\(relativePath))")
+                    } else {
+                        attachmentLinks.append("[\(attachment.filename)](\(relativePath))")
+                    }
+                } else if let external = Attachment.sanitizedExternalLink(attachment.externalLink) {
+                    if attachment.isImage {
+                        attachmentLinks.append("![\(attachment.filename)](\(external))")
+                    } else {
+                        attachmentLinks.append("[\(attachment.filename)](\(external))")
+                    }
+                }
+            }
+
+            let markdown = renderMarkdown(
+                for: memo,
+                comments: memoComments,
+                attachmentLinks: attachmentLinks,
+                includeVisibility: !isLocalMode
+            )
+
+            let shortID = sanitizeFilename(String(memo.name.split(separator: "/").last ?? Substring(memo.name)))
+            let suffix = shortID.isEmpty ? UUID().uuidString.prefix(8) : shortID.prefix(12)
+            let baseFilename = "\(fileDateFormatter.string(from: memo.createdAt))_\(suffix).md"
+            let finalFilename = uniqueFilename(preferred: baseFilename, used: &usedFileNames)
+            let memoFileURL = bundleURL.appendingPathComponent(finalFilename)
+            try markdown.write(to: memoFileURL, atomically: true, encoding: .utf8)
+
+            let firstLine = memo.content
+                .split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: true)
+                .first
+                .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? "(Empty)"
+            let summary = firstLine.count > 80 ? String(firstLine.prefix(80)) + "…" : firstLine
+            let tagPart = memo.tags.isEmpty ? "" : " " + memo.tags.map { "`#\($0)`" }.joined(separator: " ")
+            indexEntries.append("- **\(indexDateFormatter.string(from: memo.createdAt))** — [\(summary)](./\(finalFilename))\(tagPart)")
+        }
+
+        let indexContent = """
+        # Essays Markdown Export
+
+        - Exported: \(ISO8601DateFormatter().string(from: Date()))
+        - Memos: \(topLevelMemos.count)
+        - Attachments: \(exportedAttachments)
+
+        ---
+
+        \(indexEntries.joined(separator: "\n"))
+        """
+        try indexContent.write(
+            to: bundleURL.appendingPathComponent("INDEX.md"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        return MarkdownExportResult(
+            directoryURL: bundleURL,
+            memoCount: topLevelMemos.count,
+            attachmentCount: exportedAttachments
+        )
+    }
+
+    static func renderMarkdown(
+        for memo: Memo,
+        comments: [Memo] = [],
+        attachmentLinks: [String] = [],
+        includeVisibility: Bool = true
+    ) -> String {
+        let iso = ISO8601DateFormatter()
+        var frontmatter: [String] = [
+            "---",
+            "created: \(iso.string(from: memo.createdAt))",
+            "updated: \(iso.string(from: memo.updatedAt))",
+            "pinned: \(memo.pinned)",
+            "archived: \(memo.state == .archived)"
+        ]
+        if includeVisibility {
+            frontmatter.append("visibility: \(memo.visibility.rawValue)")
+        }
+        if !memo.tags.isEmpty {
+            let escapedTags = memo.tags.map { "\"\($0.replacingOccurrences(of: "\"", with: "\\\""))\"" }.joined(separator: ", ")
+            frontmatter.append("tags: [\(escapedTags)]")
+        }
+        if let location = memo.location {
+            let label = location.placeholder?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !label.isEmpty {
+                frontmatter.append("location: \"\(label.replacingOccurrences(of: "\"", with: "\\\""))\"")
+            }
+            frontmatter.append("coordinates: [\(location.latitude), \(location.longitude)]")
+        }
+        frontmatter.append("---")
+
+        var sections: [String] = [
+            frontmatter.joined(separator: "\n"),
+            memo.content
+        ]
+
+        if !attachmentLinks.isEmpty {
+            sections.append("## Attachments\n\n" + attachmentLinks.joined(separator: "\n\n"))
+        }
+
+        if !comments.isEmpty {
+            let commentBlocks = comments.map { comment in
+                "### \(iso.string(from: comment.createdAt))\n\n\(comment.content)"
+            }
+            sections.append("## Comments\n\n" + commentBlocks.joined(separator: "\n\n"))
+        }
+
+        return sections.joined(separator: "\n\n") + "\n"
+    }
+
+    private static func decodeAttachmentBase64(_ raw: String) -> Data? {
+        if let commaIndex = raw.firstIndex(of: ","), raw[..<commaIndex].contains("base64") {
+            let payload = String(raw[raw.index(after: commaIndex)...])
+            return Data(base64Encoded: payload, options: .ignoreUnknownCharacters)
+        }
+        return Data(base64Encoded: raw, options: .ignoreUnknownCharacters)
+    }
+
+    private static func sanitizeFilename(_ raw: String) -> String {
+        let invalid = CharacterSet(charactersIn: "/\\:*?\"<>|\n\r\t")
+        let cleaned = raw.components(separatedBy: invalid).joined(separator: "_")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "item" : cleaned
+    }
+
+    private static func uniqueFilename(preferred: String, used: inout Set<String>) -> String {
+        if used.insert(preferred.lowercased()).inserted {
+            return preferred
+        }
+        let ns = preferred as NSString
+        let ext = ns.pathExtension
+        let stem = ns.deletingPathExtension
+        var index = 2
+        while true {
+            let candidate = ext.isEmpty ? "\(stem)-\(index)" : "\(stem)-\(index).\(ext)"
+            if used.insert(candidate.lowercased()).inserted {
+                return candidate
+            }
+            index += 1
+        }
     }
 }
 

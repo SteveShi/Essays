@@ -14,6 +14,9 @@ struct SettingsView: View {
     @AppStorage("editorFontSize") private var editorFontSize: Double = 14
     @AppStorage("autoSave") private var autoSave = true
     @AppStorage("theme") private var theme = "system"
+    @AppStorage("enableAIFeatures") private var enableAIFeatures = true
+    @AppStorage("targetTranslationLanguage") private var targetTranslationLanguage = "auto"
+    @State private var aiAvailabilityState: AIAssistantAvailabilityState = .currentSync
     @State private var replaceExistingOnImport = true
     @State private var dataTransferStatus: String?
     @State private var isDataTransferRunning = false
@@ -48,20 +51,32 @@ struct SettingsView: View {
                 .tabItem {
                     Label(String(localized: "Editor", comment: "Settings tab label"), systemImage: "textformat")
                 }
+
+            aiTab
+                .tabItem {
+                    Label(
+                        String(localized: "Apple Intelligence", comment: "Settings tab label for AI"),
+                        systemImage: AIAssistantAvailabilityState.standardIconName
+                    )
+                }
             
             accountTab
                 .tabItem {
                     Label(String(localized: "Account", comment: "Settings tab label"), systemImage: "person.circle")
                 }
         }
-        .frame(width: 560, height: 460)
+        .frame(width: 560, height: 480)
         #else
         Form {
             generalSections
             editorSections
+            aiSections
             accountSections
         }
         .navigationTitle(String(localized: "Settings", comment: "Settings navigation title"))
+        .task {
+            await refreshAIAvailability()
+        }
         #endif
     }
 
@@ -99,39 +114,49 @@ struct SettingsView: View {
         #endif
         
         Section {
-            LabeledContent(String(localized: "Network Status", comment: "Network status label")) {
-                Button {
-                    appState.checkServerReachability()
-                } label: {
-                    let statusDisplay: (text: String, icon: String, color: Color) = {
-                        switch appState.connectionState {
-                        case .local:
-                            return (String(localized: "Local Mode", comment: "Status label for local server mode"), "internaldrive.fill", .green)
-                        case .checking:
-                            return (String(localized: "Checking…", comment: "Network status: Checking connection"), "arrow.triangle.2.circlepath", .secondary)
-                        case .online:
-                            return (String(localized: "Online", comment: "Network status: Online"), "checkmark.circle.fill", .green)
-                        case .authExpired:
-                            return (String(localized: "Auth Expired", comment: "Network status: Authentication expired or invalid"), "exclamationmark.shield.fill", .red)
-                        case .serverError:
-                            return (String(localized: "Server Error", comment: "Network status: Server returned an error"), "exclamationmark.triangle.fill", .orange)
-                        case .serverOffline:
-                            return (String(localized: "Server Offline", comment: "Network status: Server unreachable"), "icloud.slash", .orange)
-                        case .offline:
-                            return (String(localized: "Offline", comment: "Network status: Offline"), "wifi.slash", .secondary)
-                        }
-                    }()
-                    Label(statusDisplay.text, systemImage: statusDisplay.icon)
-                        .foregroundStyle(statusDisplay.color)
+            if appState.isLocalMode {
+                LabeledContent(String(localized: "Storage Mode", comment: "Storage mode label in local mode")) {
+                    Label(
+                        String(localized: "Local Mode", comment: "Status label for local server mode"),
+                        systemImage: "internaldrive.fill"
+                    )
+                    .foregroundStyle(.green)
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint(String(localized: "Recheck server connectivity", comment: "Accessibility hint for network status"))
-            }
-            
-            if let error = appState.lastConnectionError {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+            } else {
+                LabeledContent(String(localized: "Network Status", comment: "Network status label")) {
+                    Button {
+                        appState.checkServerReachability()
+                    } label: {
+                        let statusDisplay: (text: String, icon: String, color: Color) = {
+                            switch appState.connectionState {
+                            case .local:
+                                return (String(localized: "Local Mode", comment: "Status label for local server mode"), "internaldrive.fill", .green)
+                            case .checking:
+                                return (String(localized: "Checking…", comment: "Network status: Checking connection"), "arrow.triangle.2.circlepath", .secondary)
+                            case .online:
+                                return (String(localized: "Online", comment: "Network status: Online"), "checkmark.circle.fill", .green)
+                            case .authExpired:
+                                return (String(localized: "Auth Expired", comment: "Network status: Authentication expired or invalid"), "exclamationmark.shield.fill", .red)
+                            case .serverError:
+                                return (String(localized: "Server Error", comment: "Network status: Server returned an error"), "exclamationmark.triangle.fill", .orange)
+                            case .serverOffline:
+                                return (String(localized: "Server Offline", comment: "Network status: Server unreachable"), "icloud.slash", .orange)
+                            case .offline:
+                                return (String(localized: "Offline", comment: "Network status: Offline"), "wifi.slash", .secondary)
+                            }
+                        }()
+                        Label(statusDisplay.text, systemImage: statusDisplay.icon)
+                            .foregroundStyle(statusDisplay.color)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(String(localized: "Recheck server connectivity", comment: "Accessibility hint for network status"))
+                }
+                
+                if let error = appState.lastConnectionError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
             }
 
             Toggle(String(localized: "Auto-save drafts", comment: "Toggle for auto-save"), isOn: $autoSave)
@@ -197,6 +222,89 @@ struct SettingsView: View {
         }
     }
     
+    private var aiTab: some View {
+        Form {
+            aiSections
+        }
+        .formStyle(.grouped)
+        .padding()
+        .task {
+            await refreshAIAvailability()
+        }
+    }
+
+    @ViewBuilder
+    private var aiSections: some View {
+        let isAppleIntelligenceSupported = aiAvailabilityState.isAvailable
+
+        Section {
+            Toggle(
+                String(localized: "Enable Apple Intelligence", comment: "Toggle for on-device Apple Intelligence features"),
+                isOn: Binding(
+                    get: { isAppleIntelligenceSupported ? enableAIFeatures : false },
+                    set: { enableAIFeatures = $0 }
+                )
+            )
+            .disabled(!isAppleIntelligenceSupported)
+            .opacity(isAppleIntelligenceSupported ? 1.0 : 0.55)
+
+            LabeledContent(String(localized: "Status", comment: "AI status label")) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(isAppleIntelligenceSupported ? Color.green : Color.secondary)
+                        .frame(width: 8, height: 8)
+                    Text(aiAvailabilityState.localizedTitle)
+                        .foregroundStyle(LiquidGlassTheme.colors.secondaryText)
+                    Button {
+                        Task { await refreshAIAvailability() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(String(localized: "Recheck Availability", comment: "Accessibility label for recheck AI availability button"))
+                }
+            }
+
+            if !isAppleIntelligenceSupported {
+                Text(aiAvailabilityState.localizedDescription)
+                    .font(LiquidGlassTheme.typography.caption)
+                    .foregroundStyle(LiquidGlassTheme.colors.secondaryText)
+                    .opacity(0.8)
+            }
+
+            Picker(
+                String(localized: "Target Language", comment: "AI translation target language picker"),
+                selection: $targetTranslationLanguage
+            ) {
+                Text(String(localized: "Auto (Chinese ↔ English)", comment: "Auto translation language option")).tag("auto")
+                Text(String(localized: "Simplified Chinese", comment: "Simplified Chinese translation option")).tag("zh-Hans")
+                Text(String(localized: "Traditional Chinese", comment: "Traditional Chinese translation option")).tag("zh-Hant")
+                Text(String(localized: "English", comment: "English translation option")).tag("en")
+                Text(String(localized: "Japanese", comment: "Japanese translation option")).tag("ja")
+                Text(String(localized: "Spanish", comment: "Spanish translation option")).tag("es")
+                Text(String(localized: "French", comment: "French translation option")).tag("fr")
+            }
+            .disabled(!isAppleIntelligenceSupported || !enableAIFeatures)
+            .opacity((isAppleIntelligenceSupported && enableAIFeatures) ? 1.0 : 0.55)
+        } header: {
+            Label(
+                String(localized: "Apple Intelligence", comment: "Apple Intelligence settings section header"),
+                systemImage: AIAssistantAvailabilityState.standardIconName
+            )
+            .foregroundStyle(isAppleIntelligenceSupported ? LiquidGlassTheme.colors.text : LiquidGlassTheme.colors.secondaryText)
+            .opacity(isAppleIntelligenceSupported ? 1.0 : 0.6)
+        } footer: {
+            Text(String(localized: "AI features use Apple Intelligence on-device processing and will not send any data to the cloud.", comment: "Privacy notice for on-device Apple Intelligence"))
+                .opacity(isAppleIntelligenceSupported ? 1.0 : 0.65)
+        }
+    }
+
+    @MainActor
+    private func refreshAIAvailability() async {
+        aiAvailabilityState = .checking
+        aiAvailabilityState = await AIAssistantAvailabilityState.current()
+    }
+
     private var accountTab: some View {
         Form {
             accountSections
@@ -336,10 +444,23 @@ struct SettingsView: View {
                                    value: String(localized: "Offline First (Local DB)", comment: "Offline first mode value"))
                     if let folderPath = AccountManager.shared.activeAccount?.dataDirectoryPath,
                        !folderPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        LabeledContent(
-                            String(localized: "Data Folder", comment: "Data folder label in account settings"),
-                            value: folderPath
-                        )
+                        LabeledContent(String(localized: "Data Folder", comment: "Data folder label in account settings")) {
+                            HStack(spacing: 8) {
+                                Text(folderPath)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                #if os(macOS)
+                                Button {
+                                    NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folderPath)
+                                } label: {
+                                    Image(systemName: "folder")
+                                }
+                                .buttonStyle(.borderless)
+                                .help(String(localized: "Reveal in Finder", comment: "Tooltip to open local data folder in Finder"))
+                                .accessibilityLabel(String(localized: "Reveal in Finder", comment: "Accessibility label for reveal in Finder"))
+                                #endif
+                            }
+                        }
                     }
                 } else {
                     LabeledContent(String(localized: "Server", comment: "Server info label"), value: appState.serverURL)
@@ -428,6 +549,17 @@ struct SettingsView: View {
                     .disabled(isDataTransferRunning)
                 }
 
+                Button {
+                    exportMarkdownBundle()
+                } label: {
+                    Label(
+                        String(localized: "Export Markdown…", comment: "Button to export all memos as Markdown files"),
+                        systemImage: "doc.richtext"
+                    )
+                }
+                .disabled(isDataTransferRunning)
+
+                #if os(macOS)
                 if appState.isLocalMode {
                     Button {
                         chooseActiveLocalDataFolder()
@@ -439,6 +571,7 @@ struct SettingsView: View {
                     }
                     .disabled(isDataTransferRunning)
                 }
+                #endif
 
                 Button {
                     Task {
@@ -463,7 +596,11 @@ struct SettingsView: View {
                 Text(String(localized: "Data Transfer", comment: "Data transfer settings section header"))
                     .font(LiquidGlassTheme.typography.headline)
             } footer: {
-                Text(String(localized: "Archives include text, images, references, comments, locations, tags, visibility, and archive state.", comment: "Data transfer archive contents footer"))
+                Text(
+                    appState.isLocalMode
+                        ? String(localized: "Archives and Markdown exports include text, images, references, comments, locations, tags, and archive state.", comment: "Data transfer archive contents footer for local mode")
+                        : String(localized: "Archives include text, images, references, comments, locations, tags, visibility, and archive state.", comment: "Data transfer archive contents footer")
+                )
             }
             
             // 已保存的账户列表（支持切换、直接删除与新增）
@@ -583,7 +720,12 @@ struct SettingsView: View {
                 HStack {
                     Spacer()
 
-                    Button(String(localized: "Sign Out", comment: "Sign out button text"), role: .destructive) {
+                    Button(
+                        appState.isLocalMode
+                            ? String(localized: "Exit Local Mode", comment: "Exit local mode button text")
+                            : String(localized: "Sign Out", comment: "Sign out button text"),
+                        role: .destructive
+                    ) {
                         showSignOutConfirmation = true
                     }
                     .buttonStyle(.bordered)
@@ -592,17 +734,28 @@ struct SettingsView: View {
                 }
             }
             .confirmationDialog(
-                String(localized: "Sign Out of Current Account?", comment: "Sign out confirmation title"),
+                appState.isLocalMode
+                    ? String(localized: "Exit Local Mode?", comment: "Exit local mode confirmation title")
+                    : String(localized: "Sign Out of Current Account?", comment: "Sign out confirmation title"),
                 isPresented: $showSignOutConfirmation,
                 titleVisibility: .visible
             ) {
-                Button(String(localized: "Sign Out", comment: "Confirm sign out action"), role: .destructive) {
+                Button(
+                    appState.isLocalMode
+                        ? String(localized: "Exit Local Mode", comment: "Confirm exiting local mode action")
+                        : String(localized: "Sign Out", comment: "Confirm sign out action"),
+                    role: .destructive
+                ) {
                     appState.clearCredentials()
                     dismiss()
                 }
                 Button(String(localized: "Cancel", comment: "Cancel button"), role: .cancel) {}
             } message: {
-                Text(String(localized: "Local cached images will be cleared. You can sign in again at any time.", comment: "Sign out confirmation message"))
+                Text(
+                    appState.isLocalMode
+                        ? String(localized: "Your local memos and attachments remain saved on this device. You can switch back to your local account at any time.", comment: "Exit local mode confirmation message")
+                        : String(localized: "Local cached images will be cleared. You can sign in again at any time.", comment: "Sign out confirmation message")
+                )
             }
         #if os(iOS)
         .fileExporter(
@@ -799,6 +952,65 @@ struct SettingsView: View {
         }
     }
     #endif
+
+    private func exportMarkdownBundle() {
+        #if os(macOS)
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Export", comment: "Confirm button for Markdown export folder picker")
+        panel.message = String(localized: "Choose a folder to export your memos as Markdown files.", comment: "Message for Markdown export folder picker")
+
+        guard panel.runModal() == .OK, let parentURL = panel.url else { return }
+
+        isDataTransferRunning = true
+        defer { isDataTransferRunning = false }
+
+        do {
+            let result = try DataTransferService.exportMarkdownBundle(
+                forAccountID: appState.activeAccountID,
+                isLocalMode: appState.isLocalMode,
+                into: parentURL
+            )
+            dataTransferStatus = String(
+                format: String(localized: "Exported %lld memos (%lld attachments) to Markdown.", comment: "Status after Markdown export succeeds"),
+                Int64(result.memoCount),
+                Int64(result.attachmentCount)
+            )
+            NSWorkspace.shared.activateFileViewerSelecting([result.directoryURL])
+        } catch {
+            dataTransferStatus = String(
+                format: String(localized: "Markdown export failed: %@", comment: "Status after Markdown export fails"),
+                error.localizedDescription
+            )
+        }
+        #else
+        isDataTransferRunning = true
+        defer { isDataTransferRunning = false }
+
+        do {
+            let result = try DataTransferService.exportMarkdownBundle(
+                forAccountID: appState.activeAccountID,
+                isLocalMode: appState.isLocalMode,
+                into: FileManager.default.temporaryDirectory
+            )
+            shareItems = [result.directoryURL]
+            showShareSheet = true
+            dataTransferStatus = String(
+                format: String(localized: "Exported %lld memos (%lld attachments) to Markdown.", comment: "Status after Markdown export succeeds"),
+                Int64(result.memoCount),
+                Int64(result.attachmentCount)
+            )
+        } catch {
+            dataTransferStatus = String(
+                format: String(localized: "Markdown export failed: %@", comment: "Status after Markdown export fails"),
+                error.localizedDescription
+            )
+        }
+        #endif
+    }
 
     private func chooseActiveLocalDataFolder() {
         #if os(macOS)
