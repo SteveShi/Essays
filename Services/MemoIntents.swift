@@ -35,6 +35,11 @@ struct MemoIntent: AppIntent {
         let resolvedAccount = LocalDatabase.shared.activateStore(for: activeAccount) ?? activeAccount
 
         if resolvedAccount?.mode == .local || AccountManager.shared.isLocalMode {
+            // 严格隐私模式：加密仓库锁定时禁止快捷指令绕过写库
+            if VaultSessionManager.shared.requiresUnlockToAccess {
+                throw MemoIntentError.vaultLocked
+            }
+            let localAccountID = resolvedAccount.map { AppState.accountIdentifier(for: $0) } ?? "local"
             let extractedTags = MemoUtility.extractTags(from: memoContent)
             let tempId = "local_\(UUID().uuidString)"
             let newMemo = Memo(
@@ -45,13 +50,13 @@ struct MemoIntent: AppIntent {
                 tags: extractedTags,
                 attachments: [],
                 location: nil,
-                accountID: "local",
+                accountID: localAccountID,
                 isPendingSync: false
             )
             LocalDatabase.shared.context.insert(newMemo)
             LocalDatabase.shared.syncReferenceRelations(for: newMemo, content: memoContent)
-            try LocalDatabase.shared.context.save()
-            WidgetSnapshotService.syncFromDatabase(accountID: "local")
+            try LocalDatabase.shared.saveContext()
+            WidgetSnapshotService.syncFromDatabase(accountID: localAccountID)
             return .result(value: String(localized: "Saved memo locally.", comment: "App Intent result for local mode"))
         }
 
@@ -82,11 +87,17 @@ struct MemoIntent: AppIntent {
 
 enum MemoIntentError: Error, LocalizedError {
     case missingCredentials
+    case vaultLocked
     
     var errorDescription: String? {
         switch self {
         case .missingCredentials:
             return String(localized: "Please sign in within the app first")
+        case .vaultLocked:
+            return String(
+                localized: "Your encrypted local vault is locked. Open Essays to unlock it before creating memos.",
+                comment: "App Intent error when encrypted local vault is locked"
+            )
         }
     }
 }

@@ -88,12 +88,12 @@ class AppState {
         AccountManager.shared.isLocalMode
     }
 
-    /// 账户唯一标识，用于数据库隔离
+    /// 账户唯一标识，用于数据库隔离（多本地仓库按 account.id 独立标识）
     var activeAccountID: String {
-        if isLocalMode { return "local" }
         if let account = activeAccount {
             return Self.accountIdentifier(for: account)
         }
+        if isLocalMode { return "local" }
         return Self.normalizedRemoteAccountID(from: serverURL)
     }
 
@@ -110,7 +110,7 @@ class AppState {
     static func accountIdentifier(for account: Account) -> String {
         switch account.mode {
         case .local:
-            return "local"
+            return "local:\(account.id.uuidString)"
         case .remote:
             return normalizedRemoteAccountID(from: account.serverURL ?? "")
         }
@@ -153,17 +153,33 @@ class AppState {
     }
 
     func matchesActiveAccount(accountID: String?, memoName: String? = nil) -> Bool {
+        if isLocalMode {
+            if let accountID {
+                let normalized = accountID.trimmingCharacters(in: .whitespacesAndNewlines)
+                if normalized.isEmpty || normalized == "local" || normalized == activeAccountID {
+                    return true
+                }
+                if normalized.hasPrefix("local:") {
+                    return normalized == activeAccountID
+                }
+            }
+            if let memoName, memoName.hasPrefix("local_") {
+                return true
+            }
+            return accountID == nil
+        }
+
         if let memoName, memoName.hasPrefix("local_") {
-            return activeAccountID == "local"
+            return false
         }
         if let accountID {
             let normalized = accountID.trimmingCharacters(in: .whitespacesAndNewlines)
-            if normalized == "local" {
-                return activeAccountID == "local"
+            if normalized == "local" || normalized.hasPrefix("local:") {
+                return false
             }
             return Self.normalizedRemoteAccountID(from: normalized) == activeAccountID
         }
-        return isLocalMode
+        return false
     }
     var appVersion: String {
         let version =
@@ -275,9 +291,35 @@ class AppState {
             AccountManager.shared.setActiveAccount(resolvedActive)
         }
         loadLocalCachedMemos()
+        setupVaultSessionObservers()
         setupConnectivityActions()
         checkServerReachability()
         startServerStatusTimer()
+    }
+
+    private func setupVaultSessionObservers() {
+        NotificationCenter.default.addObserver(
+            forName: .vaultDidLock,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.memos = []
+                self.tags = []
+                self.selectedMemoForDetail = nil
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: .vaultDidUnlock,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.loadLocalCachedMemos()
+            }
+        }
     }
 
     private func setupConnectivityActions() {
@@ -411,6 +453,12 @@ class AppState {
 
     @MainActor
     func loadLocalCachedMemos() {
+        if isLocalMode && VaultSessionManager.shared.requiresUnlockToAccess {
+            self.memos = []
+            self.tags = []
+            self.selectedMemoForDetail = nil
+            return
+        }
         // Fetch fresh from context every time, bypassing any stale AppState array cache
         LocalDatabase.shared.context.processPendingChanges()
         let fetched = LocalDatabase.shared.fetchAllMemos()
@@ -428,10 +476,12 @@ class AppState {
     @MainActor
     private func migrateLegacyLocalMemosIfNeeded(_ memos: [Memo]) {
         guard isLocalMode else { return }
+        let targetAccountID = activeAccountID
         var didChange = false
-        for memo in memos where memo.name.hasPrefix("local_") {
-            if memo.accountID != "local" {
-                memo.accountID = "local"
+        for memo in memos {
+            let current = memo.accountID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if current.isEmpty || current == "local" || (memo.name.hasPrefix("local_") && current != targetAccountID) {
+                memo.accountID = targetAccountID
                 didChange = true
             }
         }
@@ -678,9 +728,10 @@ class AppState {
         }
     }
 
-    func updateLocalDataFolder(_ folderURL: URL) {
+    func updateLocalDataFolder(_ folderURL: URL, bookmarkData: Data? = nil) {
         guard var account = AccountManager.shared.activeAccount, account.mode == .local else { return }
         account.dataDirectoryPath = folderURL.path
+        account.bookmarkData = bookmarkData ?? VaultSessionManager.makeFolderBookmark(for: folderURL)
         let resolvedAccount = LocalDatabase.shared.activateStore(for: account) ?? account
         AccountManager.shared.updateAccount(resolvedAccount)
         AccountManager.shared.setActiveAccount(resolvedAccount)
@@ -829,7 +880,7 @@ class AppState {
         
         do {
             if isLocalMode {
-                try LocalDatabase.shared.context.save()
+                try LocalDatabase.shared.saveContext()
                 WidgetSnapshotService.syncFromDatabase(accountID: activeAccountID)
                 return
             }
@@ -861,7 +912,7 @@ class AppState {
         
         do {
             if isLocalMode {
-                try LocalDatabase.shared.context.save()
+                try LocalDatabase.shared.saveContext()
                 WidgetSnapshotService.syncFromDatabase(accountID: activeAccountID)
                 return
             }

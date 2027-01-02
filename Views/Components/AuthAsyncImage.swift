@@ -124,6 +124,35 @@ struct AuthAsyncImage<Content: View, Placeholder: View>: View {
             return
         }
 
+        // 本地分片加密附件：纯内存解码，绝不写入公共磁盘图片缓存目录
+        if let vaultURL = urls.first(where: { $0.scheme?.lowercased() == Attachment.vaultBlobScheme }) {
+            let pathComponents = vaultURL.pathComponents.filter { $0 != "/" }
+            if let sha256 = pathComponents.first, !sha256.isEmpty,
+               let rawData = await MainActor.run(body: { VaultSessionManager.shared.readBlobData(sha256: sha256) }) {
+                let ext = vaultURL.pathExtension.lowercased()
+                if ext == "gif" || ext == "svg" {
+                    let filename = pathComponents.dropFirst().first ?? "attachment.\(ext)"
+                    if let ephemeralURL = await MainActor.run(body: {
+                        VaultSessionManager.shared.materializePreviewFile(sha256: sha256, filename: filename)
+                    }) {
+                        self.fallbackLocalURL = ephemeralURL
+                        return
+                    }
+                }
+                let maxPixelDimension = Self.maxPixelDimension(from: targetPixelSize)
+                if let cgImage = await ImageStorageHelper.shared.decodeCGImage(
+                    from: rawData,
+                    maxPixelSize: maxPixelDimension
+                ) {
+                    DecodedImageCache.shared.setImage(cgImage, forKey: cacheKey)
+                    self.decodedImage = cgImage
+                    return
+                }
+            }
+            self.hasFailed = true
+            return
+        }
+
         guard let localURL = await ImageStorageHelper.shared.ensureLocalImage(for: urls) else {
             self.hasFailed = true
             return
@@ -281,6 +310,38 @@ actor ImageStorageHelper {
         return CGImageSourceCreateImageAtIndex(source, 0, fullOptions as CFDictionary)
     }
 
+    nonisolated static func decodeCGImageSync(from data: Data, maxPixelSize: Int?) -> CGImage? {
+        let sourceOptions: [CFString: Any] = [
+            kCGImageSourceShouldCache: false
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
+            return nil
+        }
+
+        if let maxPixelSize, maxPixelSize > 0 {
+            let thumbnailOptions: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+            ]
+            if let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary) {
+                return thumbnail
+            }
+        }
+
+        let fullOptions: [CFString: Any] = [
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        return CGImageSourceCreateImageAtIndex(source, 0, fullOptions as CFDictionary)
+    }
+
+    func decodeCGImage(from data: Data, maxPixelSize: Int?) async -> CGImage? {
+        await Task.detached(priority: .userInitiated) {
+            Self.decodeCGImageSync(from: data, maxPixelSize: maxPixelSize)
+        }.value
+    }
+
     func decodeCGImage(from url: URL, maxPixelSize: Int?) async -> CGImage? {
         await Task.detached(priority: .userInitiated) {
             Self.decodeCGImageSync(from: url, maxPixelSize: maxPixelSize)
@@ -288,6 +349,17 @@ actor ImageStorageHelper {
     }
 
     func ensureLocalImage(for urls: [URL]) async -> URL? {
+        // 优先处理本地加密分片附件（写入 0600 临时预览目录，锁定时销毁）
+        if let vaultURL = urls.first(where: { $0.scheme?.lowercased() == Attachment.vaultBlobScheme }) {
+            let pathComponents = vaultURL.pathComponents.filter { $0 != "/" }
+            if let sha256 = pathComponents.first, !sha256.isEmpty {
+                let filename = pathComponents.dropFirst().first ?? "attachment.png"
+                return await MainActor.run {
+                    VaultSessionManager.shared.materializePreviewFile(sha256: sha256, filename: filename)
+                }
+            }
+        }
+
         let (activeServerURL, activeToken) = await MainActor.run {
             (
                 AccountManager.shared.activeAccount?.serverURL ?? "",

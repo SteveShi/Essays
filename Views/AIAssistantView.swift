@@ -443,7 +443,7 @@ struct AIAssistantDetailView: View {
                 LocalDatabase.shared.context.insert(task)
             }
 
-            try LocalDatabase.shared.context.save()
+            try LocalDatabase.shared.saveContext()
             WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
             if !appState.isLocalMode {
                 SyncEngine.shared.triggerSync()
@@ -491,7 +491,7 @@ struct AIAssistantDetailView: View {
             LocalDatabase.shared.context.insert(relation)
             memo.relations.append(relation)
             do {
-                try LocalDatabase.shared.context.save()
+                try LocalDatabase.shared.saveContext()
                 feedbackMessage = String(localized: "Saved as comment.", comment: "Confirmation after saving AI result as comment")
                 onMemoUpdated?()
             } catch {

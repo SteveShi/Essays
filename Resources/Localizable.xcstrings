@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "\"%@\" has %lld memos stored only in this vault.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"%@\" has %lld memos stored only in this vault."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」中有 %lld 条笔记仅保存在此仓库中。"
+          }
+        }
+      }
+    },
     "#%@": {
       "extractionState": "manual",
       "localizations": {
@@ -120,6 +137,40 @@
         }
       }
     },
+    "%lld Days": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Days"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每 %lld 天"
+          }
+        }
+      }
+    },
+    "%lld changes since last backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld changes since last backup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自上次备份以来新增 %lld 处变更"
+          }
+        }
+      }
+    },
     "%lld comments": {
       "extractionState": "manual",
       "localizations": {
@@ -133,6 +184,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 条评论"
+          }
+        }
+      }
+    },
+    "%lld memos · %lld attachments · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld memos · %lld attachments · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 条笔记 · %lld 个附件 · %@"
+          }
+        }
+      }
+    },
+    "%lld memos, %lld attachments": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld memos, %lld attachments"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 条笔记，%lld 个附件"
           }
         }
       }
@@ -165,6 +250,23 @@
         }
       }
     },
+    "%lld unbacked changes in \"%@\"": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld unbacked changes in \"%@\""
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%2$@」中有 %1$lld 处未备份变更"
+          }
+        }
+      }
+    },
     "(%@)": {
       "localizations": {
         "zh-Hans": {
@@ -192,6 +294,91 @@
         }
       }
     },
+    "1 Minute": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Minute"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 分钟"
+          }
+        }
+      }
+    },
+    "15 Minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 Minutes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 分钟"
+          }
+        }
+      }
+    },
+    "30 Minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 Minutes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 分钟"
+          }
+        }
+      }
+    },
+    "5 Minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 Minutes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 分钟"
+          }
+        }
+      }
+    },
+    "A Pre-Restore safety snapshot of your current vault will be saved automatically before restoring.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Pre-Restore safety snapshot of your current vault will be saved automatically before restoring."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复前会自动为当前仓库保存一份「恢复前安全快照」。"
+          }
+        }
+      }
+    },
     "A beautiful macOS client for Memos": {
       "extractionState": "manual",
       "localizations": {
@@ -205,6 +392,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "一个优美的 Memos macOS 客户端"
+          }
+        }
+      }
+    },
+    "AES-256-GCM Encrypted (Strict Mode)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AES-256-GCM Encrypted (Strict Mode)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AES-256-GCM 已加密（严格模式）"
           }
         }
       }
@@ -616,6 +820,23 @@
         }
       }
     },
+    "After Changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After Changes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "变更后自动备份"
+          }
+        }
+      }
+    },
     "All Memos": {
       "extractionState": "manual",
       "localizations": {
@@ -644,6 +865,23 @@
         }
       }
     },
+    "All memos, attachments, and tombstones in this local vault will be encrypted with AES-256-GCM. Strict privacy mode will clear Widget previews and require unlocking before Shortcuts or Quick Input can write. If you forget your password and lose your recovery key, your data cannot be recovered.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All memos, attachments, and tombstones in this local vault will be encrypted with AES-256-GCM. Strict privacy mode will clear Widget previews and require unlocking before Shortcuts or Quick Input can write. If you forget your password and lose your recovery key, your data cannot be recovered."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此本地仓库中的所有笔记、附件与删除记录都将使用 AES-256-GCM 加密。严格隐私模式会清空小组件明文预览，并在锁定时禁止快捷指令与快速输入面板写入。若忘记主密码且遗失恢复密钥，数据将无法找回。"
+          }
+        }
+      }
+    },
     "All suggested tags are already present.": {
       "extractionState": "manual",
       "localizations": {
@@ -657,6 +895,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有推荐标签均已存在。"
+          }
+        }
+      }
+    },
+    "Allow Touch ID / Face ID unlock": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Touch ID / Face ID unlock"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许使用触控 ID / 面容 ID 解锁"
           }
         }
       }
@@ -944,6 +1199,23 @@
         }
       }
     },
+    "Attachment data could not be found (%@).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attachment data could not be found (%@)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到附件二进制数据（%@）。"
+          }
+        }
+      }
+    },
     "Attachments": {
       "extractionState": "manual",
       "localizations": {
@@ -1050,6 +1322,23 @@
         }
       }
     },
+    "Auto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动"
+          }
+        }
+      }
+    },
     "Auto (Chinese ↔ English)": {
       "extractionState": "manual",
       "localizations": {
@@ -1063,6 +1352,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动（中英互译）"
+          }
+        }
+      }
+    },
+    "Auto-Lock": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-Lock"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动锁定"
           }
         }
       }
@@ -1097,6 +1403,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动保存草稿"
+          }
+        }
+      }
+    },
+    "Automatic Backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic Backup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动备份"
+          }
+        }
+      }
+    },
+    "Automatic backup failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic backup failed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动备份失败"
           }
         }
       }
@@ -1186,6 +1526,40 @@
         }
       }
     },
+    "Back": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        }
+      }
+    },
+    "Back Up Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back Up Now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即备份"
+          }
+        }
+      }
+    },
     "Back to Timeline": {
       "extractionState": "manual",
       "localizations": {
@@ -1203,6 +1577,278 @@
         }
       }
     },
+    "Back up \"%@\" to protect your local memos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back up \"%@\" to protect your local memos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建议立即备份「%@」以保护本地笔记。"
+          }
+        }
+      }
+    },
+    "Backup & Sync Folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup & Sync Folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份与同步目录"
+          }
+        }
+      }
+    },
+    "Backup Folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup Folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份目录"
+          }
+        }
+      }
+    },
+    "Backup History & Restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup History & Restore"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份历史与恢复"
+          }
+        }
+      }
+    },
+    "Backup Password or Recovery Key (leave blank to try current vault key)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup Password or Recovery Key (leave blank to try current vault key)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份密码或恢复密钥（留空则尝试使用当前仓库密钥）"
+          }
+        }
+      }
+    },
+    "Backup Reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup Reminders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份提醒"
+          }
+        }
+      }
+    },
+    "Backup Settings…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup Settings…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份设置…"
+          }
+        }
+      }
+    },
+    "Backup Snapshots": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup Snapshots"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份快照"
+          }
+        }
+      }
+    },
+    "Backup created: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup created: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已创建备份：%@"
+          }
+        }
+      }
+    },
+    "Backup folder is unavailable: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup folder is unavailable: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份目录不可用：%@"
+          }
+        }
+      }
+    },
+    "Backup folder updated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup folder updated."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份文件夹已更新。"
+          }
+        }
+      }
+    },
+    "Backup integrity verification failed. The file may be corrupted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup integrity verification failed. The file may be corrupted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份完整性校验失败，文件可能已损坏。"
+          }
+        }
+      }
+    },
+    "Backup saved: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup saved: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份已保存：%@"
+          }
+        }
+      }
+    },
+    "Backups use compressed .essaysbackup archives and inherit vault encryption automatically. On iOS, choosing an iCloud Drive or Files folder protects backups if you uninstall the app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backups use compressed .essaysbackup archives and inherit vault encryption automatically. On iOS, choosing an iCloud Drive or Files folder protects backups if you uninstall the app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份采用压缩的 .essaysbackup 格式并自动继承仓库加密。在 iOS 上建议选择 iCloud 云盘或「文件」目录，避免卸载应用时丢失备份。"
+          }
+        }
+      }
+    },
+    "Backups use compressed .essaysbackup archives, inherit vault encryption automatically, and create a Pre-Restore safety snapshot before any restore.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backups use compressed .essaysbackup archives, inherit vault encryption automatically, and create a Pre-Restore safety snapshot before any restore."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份采用压缩的 .essaysbackup 格式，自动继承仓库加密，并在每次恢复前自动创建恢复前安全快照。"
+          }
+        }
+      }
+    },
+    "Before every restore, Essays automatically creates a Pre-Restore safety snapshot so you can roll back if needed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before every restore, Essays automatically creates a Pre-Restore safety snapshot so you can roll back if needed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次执行恢复前，Essays 都会自动创建一份「恢复前快照」，便于误操作时一键回退。"
+          }
+        }
+      }
+    },
     "Behavior": {
       "extractionState": "manual",
       "localizations": {
@@ -1216,6 +1862,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "行为"
+          }
+        }
+      }
+    },
+    "Biometric unlock disabled.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biometric unlock disabled."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭生物识别解锁。"
+          }
+        }
+      }
+    },
+    "Biometric unlock enabled.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biometric unlock enabled."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已启用生物识别解锁。"
+          }
+        }
+      }
+    },
+    "Biometric unlock was canceled or unavailable. Enter your vault password.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biometric unlock was canceled or unavailable. Enter your vault password."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生物识别解锁已取消或不可用，请输入仓库密码。"
           }
         }
       }
@@ -1367,6 +2064,23 @@
         }
       }
     },
+    "Change": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改"
+          }
+        }
+      }
+    },
     "Change Avatar…": {
       "extractionState": "manual",
       "localizations": {
@@ -1380,6 +2094,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "更换头像…"
+          }
+        }
+      }
+    },
+    "Change Password…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Password…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改密码…"
+          }
+        }
+      }
+    },
+    "Change Vault / Sync Folder…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Vault / Sync Folder…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改仓库 / 同步目录…"
+          }
+        }
+      }
+    },
+    "Change Vault Password": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Vault Password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "修改仓库密码"
           }
         }
       }
@@ -1520,6 +2285,40 @@
         }
       }
     },
+    "Choose Sync / Vault Folder (Optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Sync / Vault Folder (Optional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择同步 / 仓库目录（可选）"
+          }
+        }
+      }
+    },
+    "Choose a folder for automatic and manual .essaysbackup archives (local disk, external drive, or sync folder).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a folder for automatic and manual .essaysbackup archives (local disk, external drive, or sync folder)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择用于存放自动与手动 .essaysbackup 备份的文件夹（支持本机、外置硬盘或同步盘）。"
+          }
+        }
+      }
+    },
     "Choose a folder to export your memos as Markdown files.": {
       "extractionState": "manual",
       "localizations": {
@@ -1595,6 +2394,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择新建或已有的本地文件夹来存储账户数据。"
+          }
+        }
+      }
+    },
+    "Choose a sharded local vault or sync folder (such as iCloud Drive or Dropbox).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a sharded local vault or sync folder (such as iCloud Drive or Dropbox)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择分片本地仓库或同步盘文件夹（如 iCloud Drive、Dropbox）。"
           }
         }
       }
@@ -1680,6 +2496,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择你的 Dropbox Essays 文件夹。"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择…"
           }
         }
       }
@@ -1842,6 +2675,57 @@
         }
       }
     },
+    "Confirm New Password": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm New Password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认新密码"
+          }
+        }
+      }
+    },
+    "Confirm Password": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认密码"
+          }
+        }
+      }
+    },
+    "Confirm Restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm Restore"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认恢复"
+          }
+        }
+      }
+    },
     "Connect Dropbox": {
       "extractionState": "manual",
       "localizations": {
@@ -1904,6 +2788,23 @@
         }
       }
     },
+    "Consider creating a backup of \"%@\".": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consider creating a backup of \"%@\"."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建议为「%@」创建一份新备份。"
+          }
+        }
+      }
+    },
     "Content exceeds maximum length (100,000 characters)": {
       "comment": "Error message for content too long",
       "extractionState": "manual",
@@ -1922,6 +2823,23 @@
         }
       }
     },
+    "Contents": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contents"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含内容"
+          }
+        }
+      }
+    },
     "Continue": {
       "extractionState": "manual",
       "localizations": {
@@ -1935,6 +2853,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "继续"
+          }
+        }
+      }
+    },
+    "Continue to Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue to Vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进入仓库"
+          }
+        }
+      }
+    },
+    "Copied to Clipboard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied to Clipboard"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已复制到剪贴板"
           }
         }
       }
@@ -1990,6 +2942,23 @@
         }
       }
     },
+    "Copy Key": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Key"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制密钥"
+          }
+        }
+      }
+    },
     "Copy Link": {
       "extractionState": "manual",
       "localizations": {
@@ -1997,6 +2966,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "复制链接"
+          }
+        }
+      }
+    },
+    "Copy Recovery Key": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Recovery Key"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制恢复密钥"
           }
         }
       }
@@ -2046,6 +3032,40 @@
         }
       }
     },
+    "Create a backup now or import an external .essaysbackup file to restore.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a backup now or import an external .essaysbackup file to restore."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你可以立即创建一份备份，或导入外部 .essaysbackup 文件进行恢复。"
+          }
+        }
+      }
+    },
+    "Create compressed .essaysbackup snapshots with automatic rolling retention, Pre-Restore safety backups, integrity checks, and quiet reminders.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create compressed .essaysbackup snapshots with automatic rolling retention, Pre-Restore safety backups, integrity checks, and quiet reminders."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持压缩的 .essaysbackup 备份快照、自动滚动保留、恢复前安全快照、完整性校验与不打扰的备份提醒。"
+          }
+        }
+      }
+    },
     "Create or select a memo to use Apple Intelligence.": {
       "extractionState": "manual",
       "localizations": {
@@ -2063,6 +3083,23 @@
         }
       }
     },
+    "Created": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建时间"
+          }
+        }
+      }
+    },
     "Credentials for \"%@\" are missing or expired. Sign in again, switch accounts, or delete it.": {
       "extractionState": "manual",
       "localizations": {
@@ -2076,6 +3113,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "账户“%@”的登录凭据缺失或已失效。你可以重新登录、切换回其他账户或直接删除该账户。"
+          }
+        }
+      }
+    },
+    "Current Password": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current Password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前密码"
+          }
+        }
+      }
+    },
+    "Daily": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日"
           }
         }
       }
@@ -2289,6 +3360,40 @@
         }
       }
     },
+    "Decrypt Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decrypt Vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解密仓库"
+          }
+        }
+      }
+    },
+    "Default isolated app folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default isolated app folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认应用独立目录"
+          }
+        }
+      }
+    },
     "Delete": {
       "extractionState": "manual",
       "localizations": {
@@ -2336,6 +3441,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除此账户？"
+          }
+        }
+      }
+    },
+    "Delete Backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Backup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除备份"
+          }
+        }
+      }
+    },
+    "Delete Backup Snapshot?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Backup Snapshot?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除此备份快照？"
           }
         }
       }
@@ -2657,6 +3796,40 @@
         }
       }
     },
+    "Each memo and attachment is stored as an isolated shard, safe for local storage or cloud sync folders like iCloud Drive.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each memo and attachment is stored as an isolated shard, safe for local storage or cloud sync folders like iCloud Drive."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每条笔记与附件均以独立分片存储，既可本地隔离存放，也可安全放进 iCloud Drive 等云同步文件夹。"
+          }
+        }
+      }
+    },
+    "Each memo and attachment is stored as an isolated shard, safe to place inside sync folders like iCloud Drive or Dropbox. Strict mode hides Widget previews and blocks Quick Input / Shortcuts while locked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each memo and attachment is stored as an isolated shard, safe to place inside sync folders like iCloud Drive or Dropbox. Strict mode hides Widget previews and blocks Quick Input / Shortcuts while locked."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每条笔记与附件均以独立分片存储，可安全放入 iCloud Drive、Dropbox 等同步盘。严格模式会在加密后隐藏小组件预览，并在锁定时阻止快速输入与快捷指令写入。"
+          }
+        }
+      }
+    },
     "Edit": {
       "extractionState": "manual",
       "localizations": {
@@ -2827,6 +4000,23 @@
         }
       }
     },
+    "Enable Backup Reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Backup Reminders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启备份提醒"
+          }
+        }
+      }
+    },
     "Enable Dropbox API sync": {
       "extractionState": "manual",
       "localizations": {
@@ -2840,6 +4030,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "启用 Dropbox API 同步"
+          }
+        }
+      }
+    },
+    "Enable Local Vault Encryption…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Local Vault Encryption…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用本地仓库加密…"
+          }
+        }
+      }
+    },
+    "Encrypt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypt"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用加密"
+          }
+        }
+      }
+    },
+    "Encrypt Local Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypt Local Vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加密本地仓库"
+          }
+        }
+      }
+    },
+    "Encrypt local vaults with AES-256-GCM, recovery keys, Touch ID / Face ID, strict privacy lock mode, and safe cloud sync folder storage.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypt local vaults with AES-256-GCM, recovery keys, Touch ID / Face ID, strict privacy lock mode, and safe cloud sync folder storage."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 AES-256-GCM、恢复密钥、触控 ID / 面容 ID 与严格隐私锁屏保护本地仓库，并支持安全存放在云同步目录。"
+          }
+        }
+      }
+    },
+    "Encrypted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已加密"
+          }
+        }
+      }
+    },
+    "Encrypted Backups & Smart Reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted Backups & Smart Reminders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加密备份与智能提醒"
+          }
+        }
+      }
+    },
+    "Encrypted Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted Vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已加密仓库"
+          }
+        }
+      }
+    },
+    "Encrypted vault detected. You will be asked for its password after opening.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted vault detected. You will be asked for its password after opening."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测到已加密仓库，打开后将提示输入主密码解锁。"
           }
         }
       }
@@ -2959,6 +4285,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Essays 快捷输入"
+          }
+        }
+      }
+    },
+    "Essays Vault Protected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essays Vault Protected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essays 本地仓库已保护"
           }
         }
       }
@@ -3099,6 +4442,40 @@
         }
       }
     },
+    "Export Plaintext Anyway": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Plaintext Anyway"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍要导出明文"
+          }
+        }
+      }
+    },
+    "Export Unencrypted Data?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Unencrypted Data?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出未加密数据？"
+          }
+        }
+      }
+    },
     "Exported %lld memos (%lld attachments) to Markdown.": {
       "extractionState": "manual",
       "localizations": {
@@ -3191,6 +4568,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "字体大小"
+          }
+        }
+      }
+    },
+    "Forgot password? Use Recovery Key": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forgot password? Use Recovery Key"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记密码？使用恢复密钥"
           }
         }
       }
@@ -3297,6 +4691,23 @@
         }
       }
     },
+    "Generate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generate"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成"
+          }
+        }
+      }
+    },
     "Generate Tags": {
       "extractionState": "manual",
       "localizations": {
@@ -3327,6 +4738,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "生成简短摘要"
+          }
+        }
+      }
+    },
+    "Generating a new recovery key immediately invalidates any previously saved recovery key.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generating a new recovery key immediately invalidates any previously saved recovery key."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生成新的恢复密钥后，此前保存的旧恢复密钥将立即失效。"
           }
         }
       }
@@ -3444,6 +4872,23 @@
         }
       }
     },
+    "I have saved this recovery key in a safe place": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I have saved this recovery key in a safe place"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我已将此恢复密钥妥善保存在安全位置"
+          }
+        }
+      }
+    },
     "Images attached to your memos will appear here.": {
       "extractionState": "manual",
       "localizations": {
@@ -3457,6 +4902,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "便签中添加的图片附件会显示在这里。"
+          }
+        }
+      }
+    },
+    "Immediately": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immediately"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即"
           }
         }
       }
@@ -3491,6 +4953,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "导入数据"
+          }
+        }
+      }
+    },
+    "Imported legacy JSON archive: %lld memos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imported legacy JSON archive: %lld memos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入旧版 JSON 归档：%lld 条笔记。"
           }
         }
       }
@@ -3597,6 +5076,23 @@
         }
       }
     },
+    "Integrity verified (%lld memos, SHA-256 OK).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integrity verified (%lld memos, SHA-256 OK)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完整性校验通过（%lld 条笔记，SHA-256 正常）。"
+          }
+        }
+      }
+    },
     "Invalid URL": {
       "extractionState": "manual",
       "localizations": {
@@ -3644,6 +5140,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器响应无效"
+          }
+        }
+      }
+    },
+    "It's time to back up your local vault \"%@\".": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It's time to back up your local vault \"%@\"."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建议为本地仓库「%@」创建备份，以防数据丢失。"
           }
         }
       }
@@ -3723,6 +5236,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "跳转到此便签"
+          }
+        }
+      }
+    },
+    "Keep Auto Backups": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Auto Backups"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留自动备份份数"
+          }
+        }
+      }
+    },
+    "Last %lld snapshots": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last %lld snapshots"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近 %lld 份快照"
+          }
+        }
+      }
+    },
+    "Last backup: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last backup: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次备份：%@"
           }
         }
       }
@@ -3873,6 +5437,74 @@
         }
       }
     },
+    "Local Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地仓库"
+          }
+        }
+      }
+    },
+    "Local Vault %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Vault %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地仓库 %lld"
+          }
+        }
+      }
+    },
+    "Local Vault Backup Reminder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Vault Backup Reminder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地仓库备份提醒"
+          }
+        }
+      }
+    },
+    "Local Vault Encryption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Vault Encryption"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地仓库加密"
+          }
+        }
+      }
+    },
     "Local cached images will be cleared. You can sign in again at any time.": {
       "extractionState": "manual",
       "localizations": {
@@ -3931,6 +5563,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前设备不支持本地模式"
+          }
+        }
+      }
+    },
+    "Local vault folder is unavailable: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local vault folder is unavailable: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地仓库文件夹不可用：%@"
+          }
+        }
+      }
+    },
+    "Local vault folder updated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local vault folder updated."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地仓库文件夹已更新。"
+          }
+        }
+      }
+    },
+    "Local vault has never been backed up": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local vault has never been backed up"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本地仓库尚未备份过"
           }
         }
       }
@@ -4003,6 +5686,74 @@
         }
       }
     },
+    "Lock Local Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock Local Vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁定本地仓库"
+          }
+        }
+      }
+    },
+    "Lock Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock Now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即锁定"
+          }
+        }
+      }
+    },
+    "Manage & Restore…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage & Restore…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理与恢复…"
+          }
+        }
+      }
+    },
+    "Manual": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动"
+          }
+        }
+      }
+    },
     "Markdown Support": {
       "extractionState": "manual",
       "localizations": {
@@ -4033,6 +5784,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Markdown 导出失败：%@"
+          }
+        }
+      }
+    },
+    "Master Password (min 6 characters)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master Password (min 6 characters)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主密码（至少 6 位）"
           }
         }
       }
@@ -4251,6 +6019,23 @@
         }
       }
     },
+    "Merge with Current Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge with Current Vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与当前仓库智能合并"
+          }
+        }
+      }
+    },
     "Mode": {
       "extractionState": "manual",
       "localizations": {
@@ -4292,6 +6077,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "月份"
+          }
+        }
+      }
+    },
+    "Multiple Local Vaults on Mac & iOS": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Multiple Local Vaults on Mac & iOS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双端多本地仓库"
           }
         }
       }
@@ -4341,6 +6143,23 @@
         }
       }
     },
+    "Never": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从不"
+          }
+        }
+      }
+    },
     "New Memo": {
       "extractionState": "manual",
       "localizations": {
@@ -4354,6 +6173,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "记录闪念"
+          }
+        }
+      }
+    },
+    "New Password (at least 6 characters)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Password (at least 6 characters)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新密码（至少 6 位）"
+          }
+        }
+      }
+    },
+    "New Password (min 6 characters)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Password (min 6 characters)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新密码（至少 6 位）"
+          }
+        }
+      }
+    },
+    "New Recovery Key…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Recovery Key…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重设恢复密钥…"
           }
         }
       }
@@ -4443,6 +6313,23 @@
         }
       }
     },
+    "No Backup Snapshots Yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Backup Snapshots Yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无备份快照"
+          }
+        }
+      }
+    },
     "No Memo Selected": {
       "extractionState": "manual",
       "localizations": {
@@ -4484,6 +6371,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到本地服务器的可用端口"
+          }
+        }
+      }
+    },
+    "No backup recorded yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No backup recorded yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未有备份记录"
           }
         }
       }
@@ -4574,6 +6478,57 @@
         }
       }
     },
+    "Not Encrypted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Encrypted"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未加密"
+          }
+        }
+      }
+    },
+    "Not backed up for %lld days": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not backed up for %lld days"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已 %lld 天未备份"
+          }
+        }
+      }
+    },
+    "Notifications are disabled in System Settings. Enable notifications for Essays to receive backup reminders.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are disabled in System Settings. Enable notifications for Essays to receive backup reminders."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统设置中未允许 Essays 发送通知，请前往系统设置开启通知权限。"
+          }
+        }
+      }
+    },
     "OK": {
       "extractionState": "manual",
       "localizations": {
@@ -4587,6 +6542,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "确定"
+          }
+        }
+      }
+    },
+    "Off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
           }
         }
       }
@@ -4699,6 +6671,40 @@
         }
       }
     },
+    "Only remind when unbacked changes exist": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only remind when unbacked changes exist"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在存在未备份变更时提醒"
+          }
+        }
+      }
+    },
+    "Only the vault key wrapper is re-encrypted; your memos and attachments stay intact.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the vault key wrapper is re-encrypted; your memos and attachments stay intact."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅会重新封装仓库密钥，无需重加密全部笔记与附件。"
+          }
+        }
+      }
+    },
     "Open Essays to create your first memo": {
       "comment": "Widget empty state hint",
       "extractionState": "manual",
@@ -4713,6 +6719,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开 Essays 创建第一条闪念"
+          }
+        }
+      }
+    },
+    "Open Essays to unlock": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Essays to unlock"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Essays 解锁查看"
           }
         }
       }
@@ -4758,6 +6781,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "有序列表"
+          }
+        }
+      }
+    },
+    "Organize Personal, Work, or Journal notebooks in separate local vaults with independent folders, encryption, and backup schedules.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organize Personal, Work, or Journal notebooks in separate local vaults with independent folders, encryption, and backup schedules."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 macOS 与 iOS 上为个人、工作或日记分别建立独立本地仓库，各自配置目录、加密状态与备份计划。"
           }
         }
       }
@@ -4813,6 +6853,23 @@
         }
       }
     },
+    "Password reset succeeded. Save your new recovery key — the previous key is no longer valid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Password reset succeeded. Save your new recovery key — the previous key is no longer valid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码重设成功。请妥善保存新的恢复密钥，旧密钥已立即失效。"
+          }
+        }
+      }
+    },
     "Past 7 Days": {
       "extractionState": "manual",
       "localizations": {
@@ -4854,6 +6911,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "等待同步"
+          }
+        }
+      }
+    },
+    "Personal, Work, Journal…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal, Work, Journal…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个人、工作、日记…"
           }
         }
       }
@@ -4984,6 +7058,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "优化语法和表达"
+          }
+        }
+      }
+    },
+    "Pre-Restore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pre-Restore"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复前快照"
           }
         }
       }
@@ -5282,6 +7373,40 @@
         }
       }
     },
+    "Recovery Key (XXXX-XXXX-…)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery Key (XXXX-XXXX-…)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复密钥（XXXX-XXXX-…）"
+          }
+        }
+      }
+    },
+    "Recovery key regenerated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovery key regenerated."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重新生成恢复密钥。"
+          }
+        }
+      }
+    },
     "Redesigned with native sidebar navigation, Inspector calendar heatmap, Dynamic Type, and cleaner reading ergonomics.": {
       "extractionState": "manual",
       "localizations": {
@@ -5367,6 +7492,23 @@
         }
       }
     },
+    "Regenerate Recovery Key": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regenerate Recovery Key"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新生成恢复密钥"
+          }
+        }
+      }
+    },
     "Related Ideas": {
       "extractionState": "manual",
       "localizations": {
@@ -5380,6 +7522,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "相关灵感"
+          }
+        }
+      }
+    },
+    "Remind Every": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind Every"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒周期"
+          }
+        }
+      }
+    },
+    "Remind in 1 Day": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind in 1 Day"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 天后再提醒"
+          }
+        }
+      }
+    },
+    "Remind in 3 Days": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind in 3 Days"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3 天后再提醒"
+          }
+        }
+      }
+    },
+    "Reminder Options": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder Options"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒选项"
           }
         }
       }
@@ -5446,6 +7656,23 @@
         }
       }
     },
+    "Replace Current Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace Current Vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "替换当前仓库"
+          }
+        }
+      }
+    },
     "Replace Memo": {
       "extractionState": "manual",
       "localizations": {
@@ -5491,6 +7718,23 @@
         }
       }
     },
+    "Reset Password & Unlock": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Password & Unlock"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重设密码并解锁"
+          }
+        }
+      }
+    },
     "Restore": {
       "extractionState": "manual",
       "localizations": {
@@ -5508,6 +7752,74 @@
         }
       }
     },
+    "Restore File…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore File…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从文件恢复…"
+          }
+        }
+      }
+    },
+    "Restore Mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore Mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复模式"
+          }
+        }
+      }
+    },
+    "Restore Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore Now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即恢复"
+          }
+        }
+      }
+    },
+    "Restored %lld memos (%lld attachments). A Pre-Restore safety snapshot was saved.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restored %lld memos (%lld attachments). A Pre-Restore safety snapshot was saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已恢复 %lld 条笔记（%lld 个附件），并自动保存了恢复前快照。"
+          }
+        }
+      }
+    },
     "Retrying": {
       "extractionState": "manual",
       "localizations": {
@@ -5515,6 +7827,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "重试中"
+          }
+        }
+      }
+    },
+    "Reveal Backup Folder in Finder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal Backup Folder in Finder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在访达中显示备份目录"
           }
         }
       }
@@ -5583,6 +7912,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存便签"
+          }
+        }
+      }
+    },
+    "Save Your Recovery Key Now": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save Your Recovery Key Now"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即保存你的恢复密钥"
           }
         }
       }
@@ -6009,6 +8355,40 @@
         }
       }
     },
+    "Sharded Encrypted Local Vaults": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharded Encrypted Local Vaults"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分片加密本地仓库"
+          }
+        }
+      }
+    },
+    "Sharded Local Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharded Local Vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分片本地仓库"
+          }
+        }
+      }
+    },
     "Share (AirDrop, etc.)": {
       "extractionState": "manual",
       "localizations": {
@@ -6197,6 +8577,23 @@
         }
       }
     },
+    "Source": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源"
+          }
+        }
+      }
+    },
     "Space": {
       "extractionState": "manual",
       "localizations": {
@@ -6322,6 +8719,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "存储模式"
+          }
+        }
+      }
+    },
+    "Store this key offline (for example in a password manager or printed paper). It is the only way to regain access if you forget your vault password.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store this key offline (for example in a password manager or printed paper). It is the only way to regain access if you forget your vault password."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请将此密钥离线妥善保管（如密码管理器或纸质记录）。它是忘记仓库主密码后恢复数据的唯一途径。"
           }
         }
       }
@@ -6467,6 +8881,23 @@
         }
       }
     },
+    "Switch Account / Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Account / Vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换账户 / 仓库"
+          }
+        }
+      }
+    },
     "Sync Dropbox Now": {
       "extractionState": "manual",
       "localizations": {
@@ -6480,6 +8911,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "立即同步 Dropbox"
+          }
+        }
+      }
+    },
+    "Sync Folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步目录"
+          }
+        }
+      }
+    },
+    "Sync Local Vault Folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync Local Vault Folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步本地仓库目录"
           }
         }
       }
@@ -6502,6 +8967,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "同步队列"
+          }
+        }
+      }
+    },
+    "Synced vault folder (%lld memos).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced vault folder (%lld memos)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同步仓库目录（%lld 条笔记）。"
           }
         }
       }
@@ -6547,6 +9029,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "系统默认"
+          }
+        }
+      }
+    },
+    "System Notification Reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Notification Reminders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统通知提醒"
+          }
+        }
+      }
+    },
+    "System notifications never include memo text or titles. Empty vaults and unchanged vaults will not nag you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System notifications never include memo text or titles. Empty vaults and unchanged vaults will not nag you."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统通知绝不包含笔记正文或标题；空仓库与无新变动的仓库不会打扰你。"
           }
         }
       }
@@ -6698,6 +9214,125 @@
         }
       }
     },
+    "The recovery key is incorrect.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recovery key is incorrect."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复密钥不正确。"
+          }
+        }
+      }
+    },
+    "The vault data could not be compressed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault data could not be compressed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法压缩本地仓库数据。"
+          }
+        }
+      }
+    },
+    "The vault data could not be decompressed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault data could not be decompressed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解压本地仓库数据。"
+          }
+        }
+      }
+    },
+    "The vault data could not be decrypted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault data could not be decrypted."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解密本地仓库数据。"
+          }
+        }
+      }
+    },
+    "The vault key could not be derived on this device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault key could not be derived on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法在此设备上派生仓库密钥。"
+          }
+        }
+      }
+    },
+    "The vault metadata is missing or damaged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault metadata is missing or damaged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库元数据缺失或已损坏。"
+          }
+        }
+      }
+    },
+    "The vault password is incorrect.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vault password is incorrect."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库密码不正确。"
+          }
+        }
+      }
+    },
     "Theme": {
       "extractionState": "manual",
       "localizations": {
@@ -6711,6 +9346,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "主题"
+          }
+        }
+      }
+    },
+    "This backup is encrypted. Enter its password or recovery key to continue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This backup is encrypted. Enter its password or recovery key to continue."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此备份已加密，请输入备份密码或恢复密钥以继续。"
+          }
+        }
+      }
+    },
+    "This backup was created by a newer version of Essays.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This backup was created by a newer version of Essays."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此备份由更高版本的 Essays 创建，请先更新应用。"
           }
         }
       }
@@ -6732,6 +9401,74 @@
         }
       }
     },
+    "This file is not a valid Essays backup archive.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is not a valid Essays backup archive."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件不是有效的 Essays 备份归档。"
+          }
+        }
+      }
+    },
+    "This file is not a valid Essays vault file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is not a valid Essays vault file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件不是有效的 Essays 仓库分片文件。"
+          }
+        }
+      }
+    },
+    "This local vault is encrypted, but JSON and Markdown exports are stored as unencrypted plaintext files. For encrypted portability, use Vault & Backup (.essaysbackup) instead.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This local vault is encrypted, but JSON and Markdown exports are stored as unencrypted plaintext files. For encrypted portability, use Vault & Backup (.essaysbackup) instead."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前本地仓库已加密，但 JSON 与 Markdown 导出均为未加密明文文件。如需加密迁移，请改用「安全与备份」中的 .essaysbackup 备份。"
+          }
+        }
+      }
+    },
+    "This local vault is encrypted. Unlock to access your memos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This local vault is encrypted. Unlock to access your memos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此本地仓库已加密，请解锁后访问笔记。"
+          }
+        }
+      }
+    },
     "This memo and its comments will be permanently deleted.": {
       "extractionState": "manual",
       "localizations": {
@@ -6745,6 +9482,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "该便签及其所有评论将被永久删除。"
+          }
+        }
+      }
+    },
+    "This vault file was written by a newer version of Essays.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault file was written by a newer version of Essays."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此仓库文件由更高版本的 Essays 生成，请更新应用后再试。"
+          }
+        }
+      }
+    },
+    "This vault is encrypted. Unlock it before continuing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This vault is encrypted. Unlock it before continuing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此本地仓库已加密，请先解锁后再继续操作。"
           }
         }
       }
@@ -7009,6 +9780,57 @@
         }
       }
     },
+    "Turn Off Encryption…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn Off Encryption…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭加密…"
+          }
+        }
+      }
+    },
+    "Turn Off Vault Encryption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn Off Vault Encryption"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭仓库加密"
+          }
+        }
+      }
+    },
+    "Turning off encryption will rewrite all memos and attachments in this vault as unencrypted shards on disk.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turning off encryption will rewrite all memos and attachments in this vault as unencrypted shards on disk."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭加密会将此仓库中的所有笔记和附件在磁盘上重写为未加密分片。"
+          }
+        }
+      }
+    },
     "Unable to Complete Action": {
       "extractionState": "manual",
       "localizations": {
@@ -7071,6 +9893,23 @@
         }
       }
     },
+    "Unbacked changes: %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbacked changes: %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未备份变更：%lld 处"
+          }
+        }
+      }
+    },
     "Unknown Task": {
       "extractionState": "manual",
       "localizations": {
@@ -7084,6 +9923,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "未知任务"
+          }
+        }
+      }
+    },
+    "Unlock Vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock Vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁仓库"
+          }
+        }
+      }
+    },
+    "Unlock this local vault before creating a backup.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock this local vault before creating a backup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先解锁当前本地仓库，再创建备份。"
+          }
+        }
+      }
+    },
+    "Unlock with Biometrics": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Biometrics"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用生物识别解锁"
+          }
+        }
+      }
+    },
+    "Unlock with Touch ID / Face ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock with Touch ID / Face ID"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用触控 ID / 面容 ID 解锁"
+          }
+        }
+      }
+    },
+    "Unlock your encrypted Essays local vault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlock your encrypted Essays local vault"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁已加密的 Essays 本地仓库"
           }
         }
       }
@@ -7191,6 +10115,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "更新笔记"
+          }
+        }
+      }
+    },
+    "Update Password": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新密码"
           }
         }
       }
@@ -7342,6 +10283,227 @@
         }
       }
     },
+    "Vault & Backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault & Backup"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安全与备份"
+          }
+        }
+      }
+    },
+    "Vault Encryption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault Encryption"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库加密"
+          }
+        }
+      }
+    },
+    "Vault Folder (Optional)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault Folder (Optional)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库文件夹（可选）"
+          }
+        }
+      }
+    },
+    "Vault Name": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault Name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库名称"
+          }
+        }
+      }
+    },
+    "Vault Name (e.g. Personal, Work)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault Name (e.g. Personal, Work)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库名称（如 个人、工作）"
+          }
+        }
+      }
+    },
+    "Vault Password": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault Password"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库密码"
+          }
+        }
+      }
+    },
+    "Vault encryption enabled.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault encryption enabled."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已启用本地仓库加密。"
+          }
+        }
+      }
+    },
+    "Vault encryption turned off.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault encryption turned off."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭仓库加密。"
+          }
+        }
+      }
+    },
+    "Vault file operation failed: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault file operation failed: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库文件读写失败：%@"
+          }
+        }
+      }
+    },
+    "Vault folder is up to date.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault folder is up to date."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库目录已是最新状态。"
+          }
+        }
+      }
+    },
+    "Vault migration verification failed (expected %lld memos, wrote %lld).": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault migration verification failed (expected %lld memos, wrote %lld)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧库迁移校验失败（预期 %lld 条笔记，实际写入 %lld 条）。"
+          }
+        }
+      }
+    },
+    "Vault password updated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vault password updated."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库密码已更新。"
+          }
+        }
+      }
+    },
+    "Verify": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verify"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "校验"
+          }
+        }
+      }
+    },
     "Version": {
       "extractionState": "manual",
       "localizations": {
@@ -7418,6 +10580,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "三"
+          }
+        }
+      }
+    },
+    "Weekly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周"
           }
         }
       }
@@ -7537,6 +10716,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "昨天"
+          }
+        }
+      }
+    },
+    "Your encrypted local vault is locked. Open Essays to unlock it before creating memos.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your encrypted local vault is locked. Open Essays to unlock it before creating memos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加密的本地仓库已锁定，请先打开 Essays 解锁后再创建笔记。"
           }
         }
       }

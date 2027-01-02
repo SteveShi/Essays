@@ -4,6 +4,34 @@ All notable changes to this project will be documented in this file.
 
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2027-01-02
+
+### Added
+- 🔐 **Sharded Encrypted Local Vaults (AES-256-GCM + Sync-Folder Safe)**: Replaced local single-file SQLite storage with an isolated sharded vault architecture (`vault.meta`, `items/*.ev1`, content-addressed deduplicated `blobs/*.ev1`, and independent `tombstones/*.ev1`). Local vaults now run on an in-memory SwiftData projection (zero plaintext SQLite files on disk when encrypted) and can safely reside in iCloud Drive, Dropbox, OneDrive, Syncthing, or NAS folders with `NSFileCoordinator`, `.icloud` download support, LWW sync reconciliation, and automatic `#sync-conflict` copy preservation.
+- 🗂️ **Multi-Local-Vault Support (macOS & iOS)**: Lifted the single-local-account limitation so you can create, name, switch, and independently configure multiple local vaults with per-vault folders (persistent security-scoped bookmarks), encryption keys, backup folders, and reminder schedules. Existing legacy `Essays.store` local databases migrate automatically with a `.pre-v2-migration.bak` safety copy and Base64-to-blob attachment extraction.
+- 🛡️ **Strict Privacy Lock Mode & Biometrics**: Added two-tier `KEK/DEK` encryption (`PBKDF2-HMAC-SHA256` 600,000 iterations + 24-character Crockford Base32 recovery key for instant password rotation/reset) and Touch ID / Face ID unlock via Keychain (`WhenUnlockedThisDeviceOnly`). Strict mode automatically clears Widget plaintext snapshots (showing an Encrypted Vault placeholder), blocks Quick Input and Shortcuts while locked, adds an iOS app-switcher privacy shield, and supports auto-lock on idle, sleep, background, or `⌘⇧L`.
+- 💾 **Versioned Compressed & Encrypted Backups (`.essaysbackup`)**: Added LZFSE-compressed `.essaysbackup` archives with SHA-256 integrity verification, automatic inheritance of vault encryption/recovery slots, dirty-tracked automatic backups with rolling retention (`5/10/20/30`), mandatory Pre-Restore safety snapshots (rolling 3 copies), replace/merge restore modes, and a dedicated Backup History & Restore manager.
+- 🔔 **Smart Backup Reminders**: Added per-vault backup health status, non-blocking in-app reminder banners (with immediate backup and 1/3-day snooze), and opt-in privacy-safe `UNUserNotificationCenter` system notifications that never include memo text and stay quiet on empty or unchanged vaults.
+
+### Changed
+- ⚙️ **Dedicated Local Vault & Backup Settings**: Added a local-mode-only `Vault & Backup` tab on macOS and matching sections on iOS, plus plaintext export confirmation warnings when exporting JSON or Markdown from an encrypted vault.
+
+---
+
+### Chinese
+
+### 新增
+- 🔐 **分片加密本地仓库（AES-256-GCM + 安全同步盘存储）**：本地模式从单文件 SQLite 升级为独立分片仓库架构（`vault.meta`、`items/*.ev1`、内容寻址去重 `blobs/*.ev1` 与独立 `tombstones/*.ev1`）。运行时通过纯内存 SwiftData 投影驱动界面（开启加密后磁盘零明文 SQLite），可安全存放于 iCloud 云盘、Dropbox、OneDrive、Syncthing 或 NAS 同步目录，内置 `NSFileCoordinator`、`.icloud` 按需下载、按条 LWW 同步协调与 `#sync-conflict` 冲突副本保护。
+- 🗂️ **多本地仓库支持（macOS & iOS 双端同步实现）**：解除单本地仓库限制，支持创建、命名、切换并独立配置多个本地仓库（各自独立的目录书签、加密密钥、备份目录与提醒周期）；升级后自动无损迁移既有 `Essays.store`（保留 `.pre-v2-migration.bak` 备份并将 Base64 附件提取为去重二进制 blob）。
+- 🛡️ **严格隐私锁屏与生物识别解锁**：采用纯原生两层 `KEK/DEK` 加密（`PBKDF2-HMAC-SHA256` 600,000 次迭代 + 24 位 Crockford Base32 恢复密钥，支持秒级改密与忘密恢复）及 Keychain 触控 ID / 面容 ID 快捷解锁。严格模式下开启加密即清空桌面小组件明文快照（展示「已加密仓库」占位）、锁定时阻断菜单栏快速输入与快捷指令写入、iOS 切后台叠加毛玻璃隐私遮罩，并支持空闲/休眠/切后台自动锁定与 `⌘⇧L` 立即锁定。
+- 💾 **版本化压缩加密备份（`.essaysbackup`）与安全恢复**：新增 LZFSE 压缩的 `.essaysbackup` 备份格式与 SHA-256 完整性校验，自动继承仓库加密与恢复密钥槽；支持变更驱动自动备份与滚动保留（5/10/20/30 份）、恢复前强制生成「恢复前安全快照」（保留 3 份）、替换/智能合并双模式恢复及独立备份历史管理面板。
+- 🔔 **智能防打扰备份提醒**：按仓库追踪未备份变更数与备份健康状态，提供应用内非阻塞提醒条（一键备份 / 1 天或 3 天稍后提醒）以及按需开启的隐私安全系统本地通知（绝不含笔记正文，空仓库与无新变动不打扰）。
+
+### 变更
+- ⚙️ **新增「安全与备份」专属设置面板**：仅在本地模式下展示加密管理、自动备份与提醒配置；从已加密仓库导出明文 JSON 或 Markdown 时新增二次风险确认提示。
+
+---
+
 ## [3.1.2] - 2027-01-02
 
 ### Fixed

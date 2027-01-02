@@ -1,8 +1,8 @@
 import SwiftUI
+import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
 import KeyboardShortcuts
-import UniformTypeIdentifiers
 #else
 import PhotosUI
 #endif
@@ -25,9 +25,25 @@ struct SettingsView: View {
     @State private var accountPendingDeletion: Account?
     @State private var localNicknameInput: String = ""
     @State private var localProfileStatus: String?
+    @State private var activeEncryptionSheetMode: VaultEncryptionSheetMode?
+    @State private var showBackupHistorySheet = false
+    @State private var vaultSecurityStatus: String?
+    @State private var showPlaintextExportWarning = false
+    @State private var pendingPlaintextExportKind: PlaintextExportKind?
     #if os(iOS)
     @State private var selectedLocalAvatarItem: PhotosPickerItem?
+    @State private var showIOSVaultFolderPicker = false
+    @State private var showIOSBackupFolderPicker = false
     #endif
+
+    private enum PlaintextExportKind {
+        case jsonArchive
+        case jsonShare
+        case markdownBundle
+    }
+
+    private var vaultSession: VaultSessionManager { VaultSessionManager.shared }
+    private var reminderService: LocalBackupReminderService { LocalBackupReminderService.shared }
     #if os(macOS)
     @State private var updaterViewModel = UpdaterViewModel.shared
     #endif
@@ -40,44 +56,468 @@ struct SettingsView: View {
     #endif
     
     var body: some View {
-        #if os(macOS)
-        TabView {
-            generalTab
-                .tabItem {
-                    Label(String(localized: "General", comment: "Settings tab label"), systemImage: "gear")
-                }
-            
-            editorTab
-                .tabItem {
-                    Label(String(localized: "Editor", comment: "Settings tab label"), systemImage: "textformat")
+        Group {
+            #if os(macOS)
+            TabView {
+                generalTab
+                    .tabItem {
+                        Label(String(localized: "General", comment: "Settings tab label"), systemImage: "gear")
+                    }
+                
+                editorTab
+                    .tabItem {
+                        Label(String(localized: "Editor", comment: "Settings tab label"), systemImage: "textformat")
+                    }
+
+                aiTab
+                    .tabItem {
+                        Label(
+                            String(localized: "Apple Intelligence", comment: "Settings tab label for AI"),
+                            systemImage: AIAssistantAvailabilityState.standardIconName
+                        )
+                    }
+                
+                if appState.isLocalMode {
+                    localVaultTab
+                        .tabItem {
+                            Label(
+                                String(localized: "Vault & Backup", comment: "Settings tab label for local vault security and backup"),
+                                systemImage: "lock.shield"
+                            )
+                        }
                 }
 
-            aiTab
-                .tabItem {
-                    Label(
-                        String(localized: "Apple Intelligence", comment: "Settings tab label for AI"),
-                        systemImage: AIAssistantAvailabilityState.standardIconName
-                    )
+                accountTab
+                    .tabItem {
+                        Label(String(localized: "Account", comment: "Settings tab label"), systemImage: "person.circle")
+                    }
+            }
+            .frame(width: 640, height: 540)
+            #else
+            Form {
+                generalSections
+                editorSections
+                aiSections
+                if appState.isLocalMode {
+                    localVaultSecurityAndBackupSections
                 }
-            
-            accountTab
-                .tabItem {
-                    Label(String(localized: "Account", comment: "Settings tab label"), systemImage: "person.circle")
-                }
+                accountSections
+            }
+            .navigationTitle(String(localized: "Settings", comment: "Settings navigation title"))
+            .task {
+                await refreshAIAvailability()
+            }
+            #endif
         }
-        .frame(width: 600, height: 500)
-        #else
-        Form {
-            generalSections
-            editorSections
-            aiSections
-            accountSections
+        .sheet(item: $activeEncryptionSheetMode) { mode in
+            VaultEncryptionSetupSheet(mode: mode) { message in
+                vaultSecurityStatus = message
+            }
         }
-        .navigationTitle(String(localized: "Settings", comment: "Settings navigation title"))
-        .task {
-            await refreshAIAvailability()
+        .sheet(isPresented: $showBackupHistorySheet) {
+            if let account = appState.activeAccount, account.mode == .local {
+                BackupHistorySheet(account: account)
+                    .environment(appState)
+            }
+        }
+        .confirmationDialog(
+            String(localized: "Export Unencrypted Data?", comment: "Confirmation title before plaintext export from encrypted vault"),
+            isPresented: $showPlaintextExportWarning,
+            titleVisibility: .visible
+        ) {
+            Button(String(localized: "Export Plaintext Anyway", comment: "Confirm unencrypted export"), role: .destructive) {
+                executePendingPlaintextExport()
+            }
+            Button(String(localized: "Cancel", comment: "Cancel button"), role: .cancel) {
+                pendingPlaintextExportKind = nil
+            }
+        } message: {
+            Text(
+                String(
+                    localized: "This local vault is encrypted, but JSON and Markdown exports are stored as unencrypted plaintext files. For encrypted portability, use Vault & Backup (.essaysbackup) instead.",
+                    comment: "Warning before exporting plaintext from an encrypted local vault"
+                )
+            )
+        }
+        #if os(iOS)
+        .fileImporter(
+            isPresented: $showIOSVaultFolderPicker,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                let bookmark = VaultSessionManager.makeFolderBookmark(for: url)
+                appState.updateLocalDataFolder(url, bookmarkData: bookmark)
+                dataTransferStatus = String(localized: "Local vault folder updated.", comment: "Status after selecting local vault folder")
+            }
+        }
+        .fileImporter(
+            isPresented: $showIOSBackupFolderPicker,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            if case .success(let urls) = result, let url = urls.first,
+               var account = AccountManager.shared.activeAccount, account.mode == .local {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                account.backupDirectoryPath = url.path
+                account.backupDirectoryBookmark = VaultSessionManager.makeFolderBookmark(for: url)
+                AccountManager.shared.updateAccount(account)
+                vaultSecurityStatus = String(localized: "Backup folder updated.", comment: "Status after choosing backup folder")
+            }
         }
         #endif
+    }
+
+    #if os(macOS)
+    private var localVaultTab: some View {
+        Form {
+            localVaultSecurityAndBackupSections
+        }
+        .formStyle(.grouped)
+        .padding()
+    }
+    #endif
+
+    @ViewBuilder
+    private var localVaultSecurityAndBackupSections: some View {
+        let _ = reminderService.revision
+        if let activeAccount = appState.activeAccount, activeAccount.mode == .local {
+            let backupStatus = reminderService.status(for: activeAccount.id)
+            let health = reminderService.healthLevel(for: activeAccount, memoCount: appState.memos.count)
+            let isEncrypted = vaultSession.isActiveVaultEncrypted
+            let isLocked = vaultSession.requiresUnlockToAccess
+
+            // 1. 本地仓库静态加密与锁屏
+            Section {
+                LabeledContent(String(localized: "Vault Encryption", comment: "Vault encryption status label")) {
+                    HStack(spacing: 6) {
+                        Image(systemName: isEncrypted ? "lock.shield.fill" : "lock.open")
+                            .foregroundStyle(isEncrypted ? .green : .secondary)
+                        Text(
+                            isEncrypted
+                                ? String(localized: "AES-256-GCM Encrypted (Strict Mode)", comment: "Encrypted vault status value")
+                                : String(localized: "Not Encrypted", comment: "Unencrypted vault status value")
+                        )
+                    }
+                }
+
+                if isEncrypted {
+                    Toggle(
+                        String(localized: "Unlock with Touch ID / Face ID", comment: "Toggle biometric unlock for encrypted local vault"),
+                        isOn: Binding(
+                            get: { vaultSession.isBiometricUnlockEnabledForActiveVault },
+                            set: { newValue in
+                                do {
+                                    try vaultSession.setBiometricUnlockEnabled(newValue)
+                                    vaultSecurityStatus = newValue
+                                        ? String(localized: "Biometric unlock enabled.", comment: "Status after enabling biometric unlock")
+                                        : String(localized: "Biometric unlock disabled.", comment: "Status after disabling biometric unlock")
+                                } catch {
+                                    vaultSecurityStatus = error.localizedDescription
+                                }
+                            }
+                        )
+                    )
+                    .disabled(isLocked)
+
+                    Picker(
+                        String(localized: "Auto-Lock", comment: "Picker for vault auto-lock interval"),
+                        selection: Binding(
+                            get: { vaultSession.autoLockDuration },
+                            set: { vaultSession.autoLockDuration = $0 }
+                        )
+                    ) {
+                        ForEach(VaultAutoLockDuration.allCases) { duration in
+                            Text(duration.localizedTitle).tag(duration)
+                        }
+                    }
+
+                    HStack(spacing: 10) {
+                        Button(String(localized: "Lock Now", comment: "Button to immediately lock local vault")) {
+                            vaultSession.lockCurrentVault()
+                        }
+                        .disabled(isLocked)
+
+                        Button(String(localized: "Change Password…", comment: "Button to change vault password")) {
+                            activeEncryptionSheetMode = .changePassword
+                        }
+                        .disabled(isLocked)
+
+                        Button(String(localized: "New Recovery Key…", comment: "Button to regenerate recovery key")) {
+                            activeEncryptionSheetMode = .regenerateRecoveryKey
+                        }
+                        .disabled(isLocked)
+                    }
+
+                    Button(role: .destructive) {
+                        activeEncryptionSheetMode = .disable
+                    } label: {
+                        Text(String(localized: "Turn Off Encryption…", comment: "Button to decrypt local vault"))
+                    }
+                    .disabled(isLocked)
+                } else {
+                    Button {
+                        activeEncryptionSheetMode = .enable
+                    } label: {
+                        Label(
+                            String(localized: "Enable Local Vault Encryption…", comment: "Button to enable AES-256-GCM encryption on local vault"),
+                            systemImage: "lock.shield"
+                        )
+                    }
+                }
+            } header: {
+                Text(String(localized: "Local Vault Encryption", comment: "Settings section header for vault encryption"))
+                    .font(LiquidGlassTheme.typography.headline)
+            } footer: {
+                Text(
+                    String(
+                        localized: "Each memo and attachment is stored as an isolated shard, safe to place inside sync folders like iCloud Drive or Dropbox. Strict mode hides Widget previews and blocks Quick Input / Shortcuts while locked.",
+                        comment: "Footer describing sharded vault encryption and strict privacy mode"
+                    )
+                )
+            }
+
+            // 2. 自动备份、同步协调与历史快照
+            Section {
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(health == .healthy ? Color.green : (health == .warning ? LiquidGlassTheme.colors.error : Color.orange))
+                        .frame(width: 9, height: 9)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(
+                            backupStatus.lastBackupAt.map {
+                                String(
+                                    format: String(localized: "Last backup: %@", comment: "Last backup timestamp"),
+                                    $0.formatted(date: .abbreviated, time: .shortened)
+                                )
+                            } ?? String(localized: "No backup recorded yet", comment: "Status when vault has never been backed up")
+                        )
+                        .font(LiquidGlassTheme.typography.body)
+
+                        if let err = backupStatus.lastAutoBackupError {
+                            Text(err)
+                                .font(LiquidGlassTheme.typography.caption)
+                                .foregroundStyle(LiquidGlassTheme.colors.error)
+                        } else {
+                            Text(
+                                String(
+                                    format: String(localized: "Unbacked changes: %lld", comment: "Pending mutations count since last backup"),
+                                    Int64(backupStatus.mutationsSinceLastBackup)
+                                )
+                            )
+                            .font(LiquidGlassTheme.typography.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                        }
+                    }
+                }
+
+                LabeledContent(String(localized: "Backup Folder", comment: "Backup folder label")) {
+                    HStack(spacing: 8) {
+                        Text(
+                            activeAccount.backupDirectoryPath?.isEmpty == false
+                                ? activeAccount.backupDirectoryPath!
+                                : LocalBackupService.defaultBackupDirectoryURL(for: activeAccount.id).path
+                        )
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .foregroundStyle(.secondary)
+
+                        #if os(macOS)
+                        Button {
+                            let target = activeAccount.backupDirectoryPath?.isEmpty == false
+                                ? activeAccount.backupDirectoryPath!
+                                : LocalBackupService.defaultBackupDirectoryURL(for: activeAccount.id).path
+                            try? ShardedVaultStore.ensureRestrictedDirectory(at: URL(fileURLWithPath: target, isDirectory: true))
+                            NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: target)
+                        } label: {
+                            Image(systemName: "folder")
+                        }
+                        .buttonStyle(.borderless)
+                        .help(String(localized: "Reveal Backup Folder in Finder", comment: "Tooltip to reveal backup folder"))
+                        #endif
+
+                        Button(String(localized: "Choose…", comment: "Choose backup folder button")) {
+                            chooseBackupFolder()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+
+                Picker(
+                    String(localized: "Automatic Backup", comment: "Picker for automatic backup frequency"),
+                    selection: Binding(
+                        get: { LocalBackupService.shared.autoBackupFrequency(for: activeAccount.id) },
+                        set: { LocalBackupService.shared.setAutoBackupFrequency($0, for: activeAccount.id) }
+                    )
+                ) {
+                    ForEach(BackupAutoFrequency.allCases) { freq in
+                        Text(freq.localizedTitle).tag(freq)
+                    }
+                }
+
+                Picker(
+                    String(localized: "Keep Auto Backups", comment: "Picker for rolling backup retention count"),
+                    selection: Binding(
+                        get: { LocalBackupService.shared.retentionCount(for: activeAccount.id) },
+                        set: { LocalBackupService.shared.setRetentionCount($0, for: activeAccount.id) }
+                    )
+                ) {
+                    ForEach(LocalBackupService.retentionOptions, id: \.self) { count in
+                        Text(
+                            String(
+                                format: String(localized: "Last %lld snapshots", comment: "Retention count option"),
+                                Int64(count)
+                            )
+                        )
+                        .tag(count)
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Button {
+                        performImmediateLocalBackup(for: activeAccount)
+                    } label: {
+                        Label(
+                            String(localized: "Back Up Now", comment: "Immediate backup button"),
+                            systemImage: "externaldrive.badge.plus"
+                        )
+                    }
+                    .disabled(isLocked)
+
+                    Button {
+                        showBackupHistorySheet = true
+                    } label: {
+                        Label(
+                            String(localized: "Manage & Restore…", comment: "Open backup history and restore sheet"),
+                            systemImage: "clock.arrow.circlepath"
+                        )
+                    }
+                    .disabled(isLocked)
+
+                    Button {
+                        let syncedCount = LocalDatabase.shared.reconcileActiveLocalVaultWithDisk()
+                        appState.loadLocalCachedMemos()
+                        vaultSecurityStatus = syncedCount > 0
+                            ? String(
+                                format: String(localized: "Synced vault folder (%lld memos).", comment: "Status after reconciling sync folder"),
+                                Int64(syncedCount)
+                            )
+                            : String(localized: "Vault folder is up to date.", comment: "Status when sync folder had no changes")
+                    } label: {
+                        Label(
+                            String(localized: "Sync Folder", comment: "Reconcile sharded local vault folder button"),
+                            systemImage: "arrow.triangle.2.circlepath"
+                        )
+                    }
+                    .disabled(isLocked)
+                }
+            } header: {
+                Text(String(localized: "Backup & Sync Folder", comment: "Settings section header for local backup"))
+                    .font(LiquidGlassTheme.typography.headline)
+            } footer: {
+                #if os(iOS)
+                Text(
+                    String(
+                        localized: "Backups use compressed .essaysbackup archives and inherit vault encryption automatically. On iOS, choosing an iCloud Drive or Files folder protects backups if you uninstall the app.",
+                        comment: "iOS backup footer warning about app uninstall"
+                    )
+                )
+                #else
+                Text(
+                    String(
+                        localized: "Backups use compressed .essaysbackup archives, inherit vault encryption automatically, and create a Pre-Restore safety snapshot before any restore.",
+                        comment: "macOS backup footer"
+                    )
+                )
+                #endif
+            }
+
+            // 3. 备份提醒
+            Section {
+                Toggle(
+                    String(localized: "Enable Backup Reminders", comment: "Toggle for local backup reminders"),
+                    isOn: Binding(
+                        get: { backupStatus.reminderEnabled },
+                        set: { enabled in
+                            reminderService.updateStatus(for: activeAccount.id) { $0.reminderEnabled = enabled }
+                            reminderService.rescheduleSystemNotification(for: activeAccount)
+                        }
+                    )
+                )
+
+                if backupStatus.reminderEnabled {
+                    Picker(
+                        String(localized: "Remind Every", comment: "Picker for backup reminder interval"),
+                        selection: Binding(
+                            get: { backupStatus.reminderIntervalDays },
+                            set: { days in
+                                reminderService.updateStatus(for: activeAccount.id) { $0.reminderIntervalDays = days }
+                                reminderService.rescheduleSystemNotification(for: activeAccount)
+                            }
+                        )
+                    ) {
+                        ForEach(LocalBackupReminderService.intervalOptions, id: \.self) { days in
+                            Text(
+                                String(
+                                    format: String(localized: "%lld Days", comment: "Reminder interval in days"),
+                                    Int64(days)
+                                )
+                            )
+                            .tag(days)
+                        }
+                    }
+
+                    Toggle(
+                        String(localized: "Only remind when unbacked changes exist", comment: "Toggle to suppress reminders when no changes occurred"),
+                        isOn: Binding(
+                            get: { backupStatus.onlyRemindWhenChanged },
+                            set: { onlyChanged in
+                                reminderService.updateStatus(for: activeAccount.id) { $0.onlyRemindWhenChanged = onlyChanged }
+                            }
+                        )
+                    )
+
+                    Toggle(
+                        String(localized: "System Notification Reminders", comment: "Toggle for opt-in local system notifications"),
+                        isOn: Binding(
+                            get: { backupStatus.systemNotificationEnabled },
+                            set: { enabled in
+                                Task {
+                                    let ok = await reminderService.setSystemNotificationEnabled(enabled, for: activeAccount)
+                                    if enabled && !ok {
+                                        vaultSecurityStatus = String(
+                                            localized: "Notifications are disabled in System Settings. Enable notifications for Essays to receive backup reminders.",
+                                            comment: "Guidance when notification permission was denied"
+                                        )
+                                    }
+                                }
+                            }
+                        )
+                    )
+                }
+
+                if let vaultSecurityStatus {
+                    Text(vaultSecurityStatus)
+                        .font(.caption)
+                        .foregroundStyle(LiquidGlassTheme.colors.secondaryText)
+                }
+            } header: {
+                Text(String(localized: "Backup Reminders", comment: "Settings section header for backup reminders"))
+                    .font(LiquidGlassTheme.typography.headline)
+            } footer: {
+                Text(
+                    String(
+                        localized: "System notifications never include memo text or titles. Empty vaults and unchanged vaults will not nag you.",
+                        comment: "Privacy footer for backup reminders"
+                    )
+                )
+            }
+        }
     }
 
     private var generalTab: some View {
@@ -503,7 +943,7 @@ struct SettingsView: View {
                     #if os(iOS)
                     Menu {
                         Button {
-                            exportDataArchive()
+                            requestPlaintextExport(.jsonArchive)
                         } label: {
                             Label(
                                 String(localized: "Save to Files", comment: "Export to Files app"),
@@ -512,7 +952,7 @@ struct SettingsView: View {
                         }
 
                         Button {
-                            shareDataArchive()
+                            requestPlaintextExport(.jsonShare)
                         } label: {
                             Label(
                                 String(localized: "Share (AirDrop, etc.)", comment: "Share via system share sheet"),
@@ -528,7 +968,7 @@ struct SettingsView: View {
                     .disabled(isDataTransferRunning)
                     #else
                     Button {
-                        exportDataArchive()
+                        requestPlaintextExport(.jsonArchive)
                     } label: {
                         Label(
                             String(localized: "Export Data", comment: "Button to export all app data"),
@@ -550,7 +990,7 @@ struct SettingsView: View {
                 }
 
                 Button {
-                    exportMarkdownBundle()
+                    requestPlaintextExport(.markdownBundle)
                 } label: {
                     Label(
                         String(localized: "Export Markdown…", comment: "Button to export all memos as Markdown files"),
@@ -559,19 +999,17 @@ struct SettingsView: View {
                 }
                 .disabled(isDataTransferRunning)
 
-                #if os(macOS)
                 if appState.isLocalMode {
                     Button {
                         chooseActiveLocalDataFolder()
                     } label: {
                         Label(
-                            String(localized: "Use Existing Local Folder", comment: "Button to select an existing local data folder"),
+                            String(localized: "Change Vault / Sync Folder…", comment: "Button to select a local sharded vault or sync folder"),
                             systemImage: "folder"
                         )
                     }
                     .disabled(isDataTransferRunning)
                 }
-                #endif
 
                 Button {
                     Task {
@@ -622,6 +1060,12 @@ struct SettingsView: View {
                                 Text(account.displayName)
                                     .font(LiquidGlassTheme.typography.body)
                                     .lineLimit(1)
+
+                                if account.mode == .local && account.isVaultEncrypted {
+                                    Image(systemName: "lock.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
 
                                 if isActive {
                                     Text(String(localized: "Active", comment: "Badge for current active account"))
@@ -766,6 +1210,9 @@ struct SettingsView: View {
         ) { result in
             switch result {
             case .success:
+                if let active = appState.activeAccount, active.mode == .local {
+                    LocalBackupReminderService.shared.recordBackupSuccess(for: active.id, isAutomatic: false)
+                }
                 dataTransferStatus = String(localized: "Data export completed.", comment: "Status after data export succeeds")
             case .failure(let error):
                 dataTransferStatus = String(
@@ -863,6 +1310,9 @@ struct SettingsView: View {
 
             if panel.runModal() == .OK, let url = panel.url {
                 try data.write(to: url, options: .atomic)
+                if let active = appState.activeAccount, active.mode == .local {
+                    LocalBackupReminderService.shared.recordBackupSuccess(for: active.id, isAutomatic: false)
+                }
                 dataTransferStatus = String(localized: "Data export completed.", comment: "Status after data export succeeds")
             }
         } catch {
@@ -1012,6 +1462,76 @@ struct SettingsView: View {
         #endif
     }
 
+    private func requestPlaintextExport(_ kind: PlaintextExportKind) {
+        if appState.isLocalMode && vaultSession.isActiveVaultEncrypted {
+            pendingPlaintextExportKind = kind
+            showPlaintextExportWarning = true
+        } else {
+            runPlaintextExport(kind)
+        }
+    }
+
+    private func executePendingPlaintextExport() {
+        guard let kind = pendingPlaintextExportKind else { return }
+        pendingPlaintextExportKind = nil
+        runPlaintextExport(kind)
+    }
+
+    private func runPlaintextExport(_ kind: PlaintextExportKind) {
+        switch kind {
+        case .jsonArchive:
+            exportDataArchive()
+        case .jsonShare:
+            #if os(iOS)
+            shareDataArchive()
+            #else
+            exportDataArchive()
+            #endif
+        case .markdownBundle:
+            exportMarkdownBundle()
+        }
+    }
+
+    private func performImmediateLocalBackup(for account: Account) {
+        do {
+            let summary = try LocalBackupService.shared.performBackupToConfiguredFolder(
+                for: account,
+                isAutomatic: false
+            )
+            vaultSecurityStatus = String(
+                format: String(localized: "Backup saved: %@", comment: "Status after manual backup succeeds"),
+                summary.filename
+            )
+        } catch {
+            vaultSecurityStatus = error.localizedDescription
+        }
+    }
+
+    private func chooseBackupFolder() {
+        #if os(macOS)
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Select", comment: "Confirm button for backup folder picker")
+        panel.message = String(
+            localized: "Choose a folder for automatic and manual .essaysbackup archives (local disk, external drive, or sync folder).",
+            comment: "Message for choosing local backup folder"
+        )
+
+        if panel.runModal() == .OK, let url = panel.url,
+           var account = AccountManager.shared.activeAccount, account.mode == .local {
+            account.backupDirectoryPath = url.path
+            account.backupDirectoryBookmark = VaultSessionManager.makeFolderBookmark(for: url)
+            AccountManager.shared.updateAccount(account)
+            vaultSecurityStatus = String(localized: "Backup folder updated.", comment: "Status after choosing backup folder")
+        }
+        #else
+        showIOSBackupFolderPicker = true
+        #endif
+    }
+
     private func chooseActiveLocalDataFolder() {
         #if os(macOS)
         let panel = NSOpenPanel()
@@ -1020,21 +1540,20 @@ struct SettingsView: View {
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = true
         panel.prompt = String(localized: "Select", comment: "Confirm button for folder picker")
-        panel.message = String(localized: "Choose an existing local data folder to restore or sync local data.", comment: "Message for choosing an existing local data folder")
+        panel.message = String(localized: "Choose a sharded local vault or sync folder (such as iCloud Drive or Dropbox).", comment: "Message for choosing an existing local data folder")
 
         if panel.runModal() == .OK, let url = panel.url {
-            appState.updateLocalDataFolder(url)
-            dataTransferStatus = String(localized: "Local data folder updated.", comment: "Status after local data folder selection")
+            let bookmark = VaultSessionManager.makeFolderBookmark(for: url)
+            appState.updateLocalDataFolder(url, bookmarkData: bookmark)
+            dataTransferStatus = String(localized: "Local vault folder updated.", comment: "Status after local data folder selection")
         }
         #else
-        dataTransferStatus = String(localized: "Local folder selection is not available on this device.", comment: "Status when local folder selection is unavailable")
+        showIOSVaultFolderPicker = true
         #endif
     }
 }
 
 #if os(iOS)
-import UniformTypeIdentifiers
-
 struct JSONDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
 

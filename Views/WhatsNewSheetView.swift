@@ -14,22 +14,22 @@ struct WhatsNewSheetView: View {
     private var features: [FeatureItem] {
         [
             FeatureItem(
-                icon: "sidebar.leading",
-                tint: .accentColor,
-                title: String(localized: "Native Apple Interface", comment: "What's New feature title: Native UI"),
-                description: String(localized: "Redesigned with native sidebar navigation, Inspector calendar heatmap, Dynamic Type, and cleaner reading ergonomics.", comment: "What's New feature description: Native UI")
-            ),
-            FeatureItem(
                 icon: "lock.shield.fill",
                 tint: .green,
-                title: String(localized: "Hardened Credential Security", comment: "What's New feature title: Security"),
-                description: String(localized: "Tokens stay exclusively in Keychain with same-origin image authorization, sanitized links, and stricter transport security.", comment: "What's New feature description: Security")
+                title: String(localized: "Sharded Encrypted Local Vaults", comment: "What's New feature title: Encrypted Local Vaults"),
+                description: String(localized: "Encrypt local vaults with AES-256-GCM, recovery keys, Touch ID / Face ID, strict privacy lock mode, and safe cloud sync folder storage.", comment: "What's New feature description: Encrypted Local Vaults")
             ),
             FeatureItem(
-                icon: "sparkles",
+                icon: "externaldrive.badge.timemachine",
+                tint: .accentColor,
+                title: String(localized: "Encrypted Backups & Smart Reminders", comment: "What's New feature title: Backups & Reminders"),
+                description: String(localized: "Create compressed .essaysbackup snapshots with automatic rolling retention, Pre-Restore safety backups, integrity checks, and quiet reminders.", comment: "What's New feature description: Backups & Reminders")
+            ),
+            FeatureItem(
+                icon: "folder.badge.person.crop",
                 tint: .orange,
-                title: String(localized: "Memos 26.11.3 Stable Ready", comment: "What's New feature title: Memos API"),
-                description: String(localized: "Full compatibility with Memos stable APIs, parent-based comments, Spaces visibility, and server-side AI tag suggestions.", comment: "What's New feature description: Memos API")
+                title: String(localized: "Multiple Local Vaults on Mac & iOS", comment: "What's New feature title: Multi-Local Vaults"),
+                description: String(localized: "Organize Personal, Work, or Journal notebooks in separate local vaults with independent folders, encryption, and backup schedules.", comment: "What's New feature description: Multi-Local Vaults")
             )
         ]
     }

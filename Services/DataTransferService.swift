@@ -123,9 +123,18 @@ enum DataTransferService {
 
             var attachmentLinks: [String] = []
             for attachment in memo.attachments {
-                if let base64 = attachment.content,
-                   !base64.isEmpty,
-                   let data = decodeAttachmentBase64(base64) {
+                let resolvedRawData: Data? = {
+                    if let hash = attachment.blobHash, !hash.isEmpty,
+                       let blobData = VaultSessionManager.shared.readBlobData(sha256: hash) {
+                        return blobData
+                    }
+                    if let base64 = attachment.content, !base64.isEmpty {
+                        return decodeAttachmentBase64(base64)
+                    }
+                    return nil
+                }()
+
+                if let data = resolvedRawData {
                     if !createdAttachmentsDir {
                         try fileManager.createDirectory(at: attachmentsDir, withIntermediateDirectories: true)
                         createdAttachmentsDir = true
@@ -317,6 +326,7 @@ struct EssaysDataArchive: Codable {
         let location: LocationRecord?
         let relations: [RelationRecord]
 
+        @MainActor
         init(memo: Memo) {
             self.name = memo.name
             self.numericID = memo.numericID
@@ -375,12 +385,20 @@ struct EssaysDataArchive: Codable {
         let createTime: Date?
         let memoName: String?
 
+        @MainActor
         init(attachment: Attachment) {
             self.name = attachment.name
             self.filename = attachment.filename
             self.type = attachment.type
             self.size = attachment.size
-            self.content = attachment.content
+            if let existingContent = attachment.content, !existingContent.isEmpty {
+                self.content = existingContent
+            } else if let blobHash = attachment.blobHash, !blobHash.isEmpty,
+                      let raw = VaultSessionManager.shared.readBlobData(sha256: blobHash) {
+                self.content = raw.base64EncodedString()
+            } else {
+                self.content = nil
+            }
             self.externalLink = attachment.externalLink
             self.createTime = attachment.createTime
             self.memoName = attachment.memoName

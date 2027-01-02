@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(AppState.self) var appState: AppState
+    @Environment(\.scenePhase) private var scenePhase
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var quickActionService = QuickActionService.shared
@@ -10,6 +11,10 @@ struct ContentView: View {
     @State private var showComposeSheet = false
     @State private var showWhatsNewSheet = false
     @State private var showInspector = false
+    @State private var showBackupHistorySheet = false
+
+    private var vaultSession: VaultSessionManager { VaultSessionManager.shared }
+    private var reminderService: LocalBackupReminderService { LocalBackupReminderService.shared }
 
     #if os(iOS)
     private enum CompactTab: Hashable {
@@ -21,14 +26,76 @@ struct ContentView: View {
     #endif
 
     var body: some View {
-        Group {
-            if appState.isLoggedIn {
-                mainView
-            } else {
-                LoginView()
+        ZStack {
+            Group {
+                if appState.isLoggedIn {
+                    if vaultSession.requiresUnlockToAccess {
+                        VaultLockView()
+                    } else {
+                        mainView
+                    }
+                } else {
+                    LoginView()
+                }
+            }
+
+            // 严格隐私模式：iOS 退到后台或多任务切换时叠加不透明隐私遮罩，防止截屏泄露
+            #if os(iOS)
+            if appState.isLoggedIn
+                && appState.isLocalMode
+                && vaultSession.isActiveVaultEncrypted
+                && scenePhase != .active
+            {
+                ZStack {
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                        .ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        Image(systemName: "lock.shield.fill")
+                            .font(.system(size: 44, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                        Text(String(localized: "Essays Vault Protected", comment: "Privacy shield title in iOS app switcher"))
+                            .font(LiquidGlassTheme.typography.headline)
+                    }
+                }
+                .transition(.opacity)
+            }
+            #endif
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard appState.isLoggedIn && appState.isLocalMode else { return }
+            switch newPhase {
+            case .active:
+                vaultSession.recordUserActivity()
+                if !vaultSession.requiresUnlockToAccess {
+                    _ = LocalDatabase.shared.reconcileActiveLocalVaultWithDisk()
+                    appState.loadLocalCachedMemos()
+                    if let active = appState.activeAccount {
+                        LocalBackupService.shared.runAutoBackupIfDue(for: active)
+                    }
+                }
+            case .background:
+                if let active = appState.activeAccount, !vaultSession.requiresUnlockToAccess {
+                    LocalBackupService.shared.runAutoBackupIfDue(for: active)
+                }
+            default:
+                break
             }
         }
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            guard appState.isLoggedIn && appState.isLocalMode && !vaultSession.requiresUnlockToAccess else { return }
+            vaultSession.recordUserActivity()
+            _ = LocalDatabase.shared.reconcileActiveLocalVaultWithDisk()
+            appState.loadLocalCachedMemos()
+            if let active = appState.activeAccount {
+                LocalBackupService.shared.runAutoBackupIfDue(for: active)
+            }
+        }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: .createNewMemo)) { _ in
+            guard !vaultSession.requiresUnlockToAccess else { return }
+            vaultSession.recordUserActivity()
             showComposeSheet = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .showWhatsNew)) { _ in
@@ -40,9 +107,17 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .syncCompleted)) { _ in
             appState.loadLocalCachedMemos()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openBackupSettings)) { _ in
+            guard appState.isLoggedIn && appState.isLocalMode && !vaultSession.requiresUnlockToAccess else { return }
+            showBackupHistorySheet = true
+        }
         #if os(iOS)
         .onChange(of: quickActionService.pendingAction) { _, action in
             guard let action = action else { return }
+            guard !vaultSession.requiresUnlockToAccess else {
+                quickActionService.clearPendingAction()
+                return
+            }
             handleQuickAction(action)
             quickActionService.clearPendingAction()
         }
@@ -53,6 +128,12 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showWhatsNewSheet) {
             WhatsNewSheetView()
+        }
+        .sheet(isPresented: $showBackupHistorySheet) {
+            if let active = appState.activeAccount, active.mode == .local {
+                BackupHistorySheet(account: active)
+                    .environment(appState)
+            }
         }
         .alert(
             String(localized: "Unable to Complete Action", comment: "Error alert title"),
@@ -75,15 +156,53 @@ struct ContentView: View {
 
     @ViewBuilder
     private var mainView: some View {
-        #if os(iOS)
-        if horizontalSizeClass == .compact {
-            compactTabView
-        } else {
-            splitNavigationView
+        let _ = reminderService.revision
+        let activeBanner: BackupReminderBannerState? = {
+            guard appState.isLocalMode,
+                  !vaultSession.requiresUnlockToAccess,
+                  let active = appState.activeAccount else {
+                return nil
+            }
+            return reminderService.bannerState(for: active, memoCount: appState.memos.count)
+        }()
+
+        VStack(spacing: 0) {
+            if let banner = activeBanner, let active = appState.activeAccount {
+                BackupReminderBanner(
+                    state: banner,
+                    onBackupNow: {
+                        do {
+                            _ = try LocalBackupService.shared.performBackupToConfiguredFolder(
+                                for: active,
+                                isAutomatic: false
+                            )
+                        } catch {
+                            appState.errorMessage = error.localizedDescription
+                        }
+                    },
+                    onSnoozeDays: { days in
+                        reminderService.snoozeReminder(for: active, days: days)
+                    },
+                    onOpenSettings: {
+                        showBackupHistorySheet = true
+                    }
+                )
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+
+            Group {
+                #if os(iOS)
+                if horizontalSizeClass == .compact {
+                    compactTabView
+                } else {
+                    splitNavigationView
+                }
+                #else
+                splitNavigationView
+                #endif
+            }
         }
-        #else
-        splitNavigationView
-        #endif
     }
 
     #if os(iOS)

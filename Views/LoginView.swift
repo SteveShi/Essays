@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
 #endif
@@ -42,7 +43,11 @@ struct LoginView: View {
     @State private var accessToken: String = ""
     @State private var username: String = ""
     @State private var password: String = ""
+    @State private var localVaultName: String = ""
     @State private var localDataDirectoryPath: String = ""
+    @State private var localFolderBookmark: Data? = nil
+    @State private var detectedEncryptedVault: Bool = false
+    @State private var showLocalFolderImporter: Bool = false
 
     @State private var isLoading = false
     @State private var showAccessToken = false
@@ -104,6 +109,30 @@ struct LoginView: View {
         .onAppear {
             configureInitialFormState()
         }
+        #if os(iOS)
+        .fileImporter(
+            isPresented: $showLocalFolderImporter,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                let didAccess = url.startAccessingSecurityScopedResource()
+                defer {
+                    if didAccess { url.stopAccessingSecurityScopedResource() }
+                }
+                localDataDirectoryPath = url.path
+                localFolderBookmark = VaultSessionManager.makeFolderBookmark(for: url)
+                detectedEncryptedVault = (try? ShardedVaultStore.readMeta(in: url)?.isEncrypted) ?? false
+                if localVaultName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    localVaultName = url.lastPathComponent
+                }
+            case .failure(let error):
+                errorMessage = error.localizedDescription
+            }
+        }
+        #endif
         .confirmationDialog(
             String(localized: "Delete Account?", comment: "Confirmation title for deleting a saved account"),
             isPresented: Binding(
@@ -148,7 +177,10 @@ struct LoginView: View {
             accessToken = ""
             username = ""
             password = ""
+            localVaultName = ""
             localDataDirectoryPath = ""
+            localFolderBookmark = nil
+            detectedEncryptedVault = false
             return
         }
 
@@ -156,7 +188,10 @@ struct LoginView: View {
         accessToken = ""
         if let account = AccountManager.shared.activeAccount, account.mode == .local {
             selectedMode = .local
+            localVaultName = account.displayName
             localDataDirectoryPath = account.dataDirectoryPath ?? ""
+            localFolderBookmark = account.bookmarkData
+            detectedEncryptedVault = account.isVaultEncrypted
         }
     }
 
@@ -211,17 +246,50 @@ struct LoginView: View {
                 switch selectedMode {
                 case .local:
                     Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label(String(localized: "Offline-First Storage", comment: "Local mode storage label"), systemImage: "internaldrive")
+                        TextField(
+                            String(localized: "Vault Name (e.g. Personal, Work)", comment: "Placeholder for local vault name"),
+                            text: $localVaultName
+                        )
+
+                        Button {
+                            showLocalFolderImporter = true
+                        } label: {
+                            HStack {
+                                Label(
+                                    localDataDirectoryPath.isEmpty
+                                        ? String(localized: "Choose Sync / Vault Folder (Optional)", comment: "Button to choose optional local vault folder on iOS")
+                                        : URL(fileURLWithPath: localDataDirectoryPath).lastPathComponent,
+                                    systemImage: "folder"
+                                )
+                                Spacer()
+                                if !localDataDirectoryPath.isEmpty {
+                                    Text(String(localized: "Change", comment: "Change folder label"))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+
+                        if detectedEncryptedVault {
+                            Label(
+                                String(localized: "Encrypted vault detected. You will be asked for its password after opening.", comment: "Notice when selected folder contains an encrypted vault"),
+                                systemImage: "lock.shield"
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label(String(localized: "Sharded Local Vault", comment: "Local mode storage label"), systemImage: "internaldrive")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
-                            Text(String(localized: "Memos will be stored locally on your device. No network connection required.", comment: "Local mode description"))
+                            Text(String(localized: "Each memo and attachment is stored as an isolated shard, safe for local storage or cloud sync folders like iCloud Drive.", comment: "Local mode description"))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 4)
                     } header: {
-                        Text(String(localized: "Local Mode", comment: "Local mode section header"))
+                        Text(String(localized: "Local Vault", comment: "Local mode section header"))
                     }
 
                 case .remote:
@@ -527,14 +595,26 @@ struct LoginView: View {
             )
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(String(localized: "Data Folder", comment: "Data folder label in account settings"))
+                Text(String(localized: "Vault Name", comment: "Label for local vault name field"))
+                    .font(LiquidGlassTheme.typography.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
+
+                TextField(
+                    String(localized: "Personal, Work, Journal…", comment: "Placeholder for local vault name field"),
+                    text: $localVaultName
+                )
+                .textFieldStyle(.roundedBorder)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(String(localized: "Vault Folder (Optional)", comment: "Data folder label in local vault setup"))
                     .font(LiquidGlassTheme.typography.footnote.weight(.medium))
                     .foregroundStyle(.secondary)
 
                 HStack(spacing: 10) {
                     Text(
                         localDataDirectoryPath.isEmpty
-                            ? String(localized: "No folder selected", comment: "Placeholder when local data folder is not selected")
+                            ? String(localized: "Default isolated app folder", comment: "Placeholder when local data folder uses default location")
                             : localDataDirectoryPath
                     )
                     .font(LiquidGlassTheme.typography.footnote)
@@ -557,6 +637,15 @@ struct LoginView: View {
                         chooseLocalDataFolder()
                     }
                     .buttonStyle(.bordered)
+                }
+
+                if detectedEncryptedVault {
+                    Label(
+                        String(localized: "Encrypted vault detected. You will be asked for its password after opening.", comment: "Notice when selected folder contains an encrypted vault"),
+                        systemImage: "lock.shield"
+                    )
+                    .font(LiquidGlassTheme.typography.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
         }
@@ -841,23 +930,30 @@ struct LoginView: View {
     }
 
     private func signInLocal() async {
-        #if os(macOS)
-        let selectedFolder = localDataDirectoryPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !selectedFolder.isEmpty else {
-            errorMessage = String(localized: "Please choose a local data folder first.", comment: "Error when local data folder is missing")
-            return
-        }
-        let dataPath = selectedFolder
-        #else
-        let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path ?? ""
-        let dataPath = documentsPath
-        #endif
+        let trimmedPath = localDataDirectoryPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dataPath: String? = trimmedPath.isEmpty ? nil : trimmedPath
 
-        let existingLocal = AccountManager.shared.accounts.first { $0.mode == .local }
+        let trimmedName = localVaultName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName: String
+        if !trimmedName.isEmpty {
+            resolvedName = trimmedName
+        } else if let dataPath {
+            resolvedName = URL(fileURLWithPath: dataPath).lastPathComponent
+        } else {
+            let existingLocalCount = AccountManager.shared.accounts.filter { $0.mode == .local }.count
+            resolvedName = existingLocalCount == 0
+                ? String(localized: "Local Vault", comment: "Default first local vault name")
+                : String(
+                    format: String(localized: "Local Vault %lld", comment: "Default numbered local vault name"),
+                    Int64(existingLocalCount + 1)
+                )
+        }
+
         let account = Account.localAccount(
-            displayName: existingLocal?.displayName ?? String(localized: "Local Account", comment: "Default local account name"),
+            displayName: resolvedName,
             dataDirectoryPath: dataPath,
-            avatarPath: existingLocal?.avatarPath
+            bookmarkData: localFolderBookmark,
+            isVaultEncrypted: detectedEncryptedVault
         )
         let savedAccount = AccountManager.shared.addAccount(account)
         let resolvedAccount = LocalDatabase.shared.activateStore(for: savedAccount) ?? savedAccount
@@ -969,6 +1065,11 @@ struct LoginView: View {
 
         if panel.runModal() == .OK, let url = panel.url {
             localDataDirectoryPath = url.path
+            localFolderBookmark = VaultSessionManager.makeFolderBookmark(for: url)
+            detectedEncryptedVault = (try? ShardedVaultStore.readMeta(in: url)?.isEncrypted) ?? false
+            if localVaultName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                localVaultName = url.lastPathComponent
+            }
         }
     }
     #endif

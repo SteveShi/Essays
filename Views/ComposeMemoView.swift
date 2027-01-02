@@ -969,7 +969,7 @@ struct ComposeMemoView: View {
                     let task = OutboxTask(type: .updateMemo, payload: payloadData, memoId: memo.name)
                     LocalDatabase.shared.context.insert(task)
                 }
-                try LocalDatabase.shared.context.save()
+                try LocalDatabase.shared.saveContext()
                 
             } else {
                 // 1. Create locally with temporary ID
@@ -1009,7 +1009,7 @@ struct ComposeMemoView: View {
                     let task = OutboxTask(type: .createMemo, payload: payloadData, memoId: tempId)
                     LocalDatabase.shared.context.insert(task)
                 }
-                try LocalDatabase.shared.context.save()
+                try LocalDatabase.shared.saveContext()
             }
 
             WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)

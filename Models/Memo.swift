@@ -235,6 +235,7 @@ final class Attachment: Identifiable {
     var type: String
     var size: Int64
     var content: String?
+    var blobHash: String? = nil
     var externalLink: String?
     var createTime: Date?
     var memoName: String?
@@ -246,6 +247,7 @@ final class Attachment: Identifiable {
         type: String,
         size: Int64,
         content: String? = nil,
+        blobHash: String? = nil,
         externalLink: String? = nil,
         createTime: Date? = nil,
         memoName: String? = nil,
@@ -256,6 +258,7 @@ final class Attachment: Identifiable {
         self.type = type
         self.size = size
         self.content = content
+        self.blobHash = blobHash
         self.externalLink = externalLink
         self.createTime = createTime
         self.memoName = memoName
@@ -308,10 +311,23 @@ final class Attachment: Identifiable {
         return trimmed
     }
 
+    static let vaultBlobScheme = "essays-vault"
+
+    var vaultBlobURL: URL? {
+        guard let blobHash, !blobHash.isEmpty else { return nil }
+        let safeFilename = filename.isEmpty ? "attachment" : filename
+        let encodedFilename = safeFilename.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "attachment"
+        return URL(string: "\(Self.vaultBlobScheme)://blob/\(blobHash)/\(encodedFilename)")
+    }
+
     func resolvedURLs(serverURL: String) -> [URL] {
         let normalizedBaseURL = serverURL.trimmingCharacters(in: .whitespaces).trimmingCharacters(
             in: CharacterSet(charactersIn: "/"))
         var candidates: [URL] = []
+
+        if let blobURL = vaultBlobURL {
+            candidates.append(blobURL)
+        }
 
         if let link = Self.sanitizedExternalLink(externalLink) {
             if let absoluteURL = URL(string: link), absoluteURL.scheme != nil {

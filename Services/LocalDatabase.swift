@@ -10,7 +10,12 @@ final class LocalDatabase {
     private(set) var container: ModelContainer
     private(set) var context: ModelContext
     private(set) var activeStoreDirectory: URL
+    private(set) var activeLocalAccount: Account?
+    private var localVaultFingerprints: [String: String] = [:]
     private var isActivatingStore = false
+
+    /// 本地分片仓库写入变更后的回调（供备份提醒与自动备份防抖调度接入）
+    var onLocalVaultMutationsRecorded: ((Account, Int) -> Void)?
     
     private init() {
         let initialDirectory = Self.defaultDirectoryForNoAccount()
@@ -52,7 +57,10 @@ final class LocalDatabase {
         if var account = resolved {
             let trimmed = account.dataDirectoryPath?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if trimmed.isEmpty {
-                if account.mode == .local, Self.legacyStoreFileExists() {
+                let anotherLocalUsesLegacy = AccountManager.shared.accounts.contains {
+                    $0.mode == .local && $0.id != account.id && $0.normalizedDataDirectoryPath == Self.legacyStoreDirectoryURL().standardizedFileURL.path
+                }
+                if account.mode == .local, !anotherLocalUsesLegacy, Self.legacyStoreFileExists() {
                     account.dataDirectoryPath = Self.legacyStoreDirectoryURL().path
                 } else {
                     let defaultDirectory = Self.defaultDirectory(for: account)
@@ -68,6 +76,53 @@ final class LocalDatabase {
                 resolved = account
             }
         }
+
+        // 本地模式：使用分片仓库 + 纯内存 SwiftData 投影（零明文 SQLite 落盘）
+        if let localAccount = resolved, localAccount.mode == .local {
+            let targetDirectory = Self.storeDirectory(for: localAccount)
+            if activeLocalAccount?.id == localAccount.id,
+               activeStoreDirectory == targetDirectory,
+               VaultSessionManager.shared.activeAccount?.id == localAccount.id {
+                return VaultSessionManager.shared.activeAccount ?? localAccount
+            }
+
+            do {
+                isActivatingStore = true
+                defer { isActivatingStore = false }
+
+                let activation = VaultSessionManager.shared.activateLocalVault(
+                    for: localAccount,
+                    directoryURL: targetDirectory
+                )
+                resolved = activation.account
+
+                let memContainer = try Self.openInMemoryContainer()
+                self.container = memContainer
+                self.context = memContainer.mainContext
+                self.activeLocalAccount = activation.account
+                self.activeStoreDirectory = VaultSessionManager.shared.activeVaultURL ?? targetDirectory
+                self.localVaultFingerprints = [:]
+
+                if activation.unlockedImmediately {
+                    loadActiveLocalVaultIntoCurrentContext()
+                }
+
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: .databaseContainerDidChange, object: nil)
+                }
+                print("Activated sharded local vault: \(self.activeStoreDirectory.path) (unlocked: \(activation.unlockedImmediately))")
+            } catch {
+                isActivatingStore = false
+                print("Failed to activate sharded local vault: \(error)")
+            }
+
+            return resolved
+        }
+
+        // 远程模式或无账户：释放本地仓库会话并切回磁盘 SwiftData 缓存库
+        VaultSessionManager.shared.deactivateLocalVault()
+        activeLocalAccount = nil
+        localVaultFingerprints = [:]
 
         let targetDirectory = Self.storeDirectory(for: resolved)
         guard targetDirectory != activeStoreDirectory else {
@@ -92,6 +147,352 @@ final class LocalDatabase {
         }
 
         return resolved
+    }
+
+    private static func openInMemoryContainer() throws -> ModelContainer {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        return try ModelContainer(
+            for: Memo.self,
+            Attachment.self,
+            Relation.self,
+            Location.self,
+            OutboxTask.self,
+            configurations: config
+        )
+    }
+
+    /// 统一保存入口：远程模式写 SwiftData，本地模式同时写穿到分片仓库并记录变更计数
+    func saveContext() throws {
+        try context.save()
+        if activeLocalAccount != nil {
+            flushActiveLocalVaultToDisk()
+        }
+    }
+
+    /// 解锁或前台同步时从磁盘分片仓库重新装载并协调合并变更
+    func reloadActiveLocalVaultFromDisk() {
+        guard activeLocalAccount != nil, !VaultSessionManager.shared.requiresUnlockToAccess else {
+            return
+        }
+        do {
+            let memContainer = try Self.openInMemoryContainer()
+            self.container = memContainer
+            self.context = memContainer.mainContext
+            self.localVaultFingerprints = [:]
+            loadActiveLocalVaultIntoCurrentContext()
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .databaseContainerDidChange, object: nil)
+                NotificationCenter.default.post(name: .syncCompleted, object: nil)
+            }
+        } catch {
+            print("Failed to reload local vault from disk: \(error)")
+        }
+    }
+
+    /// 在不重建窗口的情况下协调同步盘中的外部增量变更
+    @discardableResult
+    func reconcileActiveLocalVaultWithDisk() -> Int {
+        guard let account = activeLocalAccount,
+              let vaultURL = VaultSessionManager.shared.activeVaultURL,
+              !VaultSessionManager.shared.requiresUnlockToAccess else {
+            return 0
+        }
+
+        flushActiveLocalVaultToDisk()
+
+        let currentMemos = fetchAllMemos()
+        var currentShards: [String: VaultMemoShard] = [:]
+        for memo in currentMemos {
+            currentShards[memo.name] = makeVaultShard(from: memo)
+        }
+
+        let ledger = ShardedVaultStore.readLedger(for: account.id)
+        let key = VaultSessionManager.shared.currentDEK
+        let keyVersion = VaultSessionManager.shared.currentKeyVersion
+
+        do {
+            let result = try ShardedVaultStore.reconcileDiskChanges(
+                currentShards: currentShards,
+                ledger: ledger,
+                in: vaultURL,
+                key: key,
+                keyVersion: keyVersion
+            )
+            ShardedVaultStore.saveLedger(result.updatedLedger, for: account.id)
+
+            let nextFingerprints = Dictionary(
+                uniqueKeysWithValues: result.resolvedShards.map { ($0.name, $0.contentFingerprint()) }
+            )
+            if nextFingerprints != localVaultFingerprints {
+                let memContainer = try Self.openInMemoryContainer()
+                self.container = memContainer
+                self.context = memContainer.mainContext
+                let accountIdentifier = AppState.accountIdentifier(for: account)
+                populateContext(with: result.resolvedShards, accountID: accountIdentifier)
+                self.localVaultFingerprints = nextFingerprints
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: .databaseContainerDidChange, object: nil)
+                    NotificationCenter.default.post(name: .syncCompleted, object: nil)
+                }
+                return result.resolvedShards.count
+            }
+        } catch {
+            print("Failed to reconcile local vault with disk: \(error)")
+        }
+        return 0
+    }
+
+    /// 锁定时立即清空内存投影容器，防止任何明文驻留内存
+    func clearInMemoryLocalVaultProjection() {
+        guard activeLocalAccount != nil else { return }
+        do {
+            let emptyContainer = try Self.openInMemoryContainer()
+            self.container = emptyContainer
+            self.context = emptyContainer.mainContext
+            self.localVaultFingerprints = [:]
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .databaseContainerDidChange, object: nil)
+            }
+        } catch {
+            print("Failed to clear in-memory local vault projection: \(error)")
+        }
+    }
+
+    /// 将当前内存投影中的所有增量修改、新增与删除写穿到磁盘分片仓库
+    func flushActiveLocalVaultToDisk() {
+        guard let account = activeLocalAccount,
+              let vaultURL = VaultSessionManager.shared.activeVaultURL,
+              !VaultSessionManager.shared.requiresUnlockToAccess else {
+            return
+        }
+
+        let key = VaultSessionManager.shared.currentDEK
+        let keyVersion = VaultSessionManager.shared.currentKeyVersion
+        context.processPendingChanges()
+
+        let currentMemos = fetchAllMemos()
+        var currentByName: [String: Memo] = [:]
+        var ledger = ShardedVaultStore.readLedger(for: account.id)
+        var mutationCount = 0
+        var didExtractInlineBlob = false
+
+        for memo in currentMemos {
+            currentByName[memo.name] = memo
+
+            // 将新粘贴/选择的 Base64 附件提取为内容寻址去重 blob，并清空内存 Base64 避免膨胀
+            for attachment in memo.attachments {
+                if attachment.blobHash == nil, let rawData = attachment.embeddedContentData {
+                    if let sha256 = try? ShardedVaultStore.writeBlob(
+                        rawData,
+                        in: vaultURL,
+                        key: key,
+                        keyVersion: keyVersion
+                    ) {
+                        attachment.blobHash = sha256
+                        attachment.content = nil
+                        if let extLink = attachment.externalLink, extLink.lowercased().hasPrefix("file://") {
+                            attachment.externalLink = nil
+                        }
+                        didExtractInlineBlob = true
+                    }
+                }
+            }
+
+            let shard = makeVaultShard(from: memo)
+            let fingerprint = shard.contentFingerprint()
+            if localVaultFingerprints[memo.name] != fingerprint {
+                do {
+                    let written = try ShardedVaultStore.writeMemoShard(
+                        shard,
+                        in: vaultURL,
+                        key: key,
+                        keyVersion: keyVersion
+                    )
+                    try? ShardedVaultStore.removeTombstone(for: memo.name, in: vaultURL)
+                    localVaultFingerprints[memo.name] = fingerprint
+                    ledger.items[memo.name] = VaultSyncEntry(
+                        shardFilename: written.filename,
+                        updatedAt: shard.updatedAt,
+                        contentHash: written.contentHash
+                    )
+                    ledger.tombstones.removeValue(forKey: memo.name)
+                    mutationCount += 1
+                } catch {
+                    print("Failed to write memo shard \(memo.name): \(error)")
+                }
+            }
+        }
+
+        let removedNames = Set(localVaultFingerprints.keys).subtracting(currentByName.keys)
+        for removedName in removedNames {
+            let tombstone = VaultTombstone(
+                memoName: removedName,
+                deletedAt: Date(),
+                deviceID: ledger.deviceID
+            )
+            try? ShardedVaultStore.writeTombstone(tombstone, in: vaultURL, key: key, keyVersion: keyVersion)
+            try? ShardedVaultStore.removeMemoShard(for: removedName, in: vaultURL)
+            localVaultFingerprints.removeValue(forKey: removedName)
+            ledger.items.removeValue(forKey: removedName)
+            ledger.tombstones[removedName] = tombstone.deletedAt
+            mutationCount += 1
+        }
+
+        if didExtractInlineBlob {
+            try? context.save()
+        }
+
+        if mutationCount > 0 {
+            ShardedVaultStore.saveLedger(ledger, for: account.id)
+            onLocalVaultMutationsRecorded?(account, mutationCount)
+        }
+    }
+
+    private func loadActiveLocalVaultIntoCurrentContext() {
+        guard let account = activeLocalAccount,
+              let vaultURL = VaultSessionManager.shared.activeVaultURL,
+              !VaultSessionManager.shared.requiresUnlockToAccess else {
+            return
+        }
+
+        let key = VaultSessionManager.shared.currentDEK
+        let keyVersion = VaultSessionManager.shared.currentKeyVersion
+        let ledger = ShardedVaultStore.readLedger(for: account.id)
+
+        do {
+            let result = try ShardedVaultStore.reconcileDiskChanges(
+                currentShards: [:],
+                ledger: ledger,
+                in: vaultURL,
+                key: key,
+                keyVersion: keyVersion
+            )
+            ShardedVaultStore.saveLedger(result.updatedLedger, for: account.id)
+
+            let accountIdentifier = AppState.accountIdentifier(for: account)
+            populateContext(with: result.resolvedShards, accountID: accountIdentifier)
+            localVaultFingerprints = Dictionary(
+                uniqueKeysWithValues: result.resolvedShards.map { ($0.name, $0.contentFingerprint()) }
+            )
+        } catch {
+            print("Failed to load local vault shards: \(error)")
+        }
+    }
+
+    private func populateContext(with shards: [VaultMemoShard], accountID: String) {
+        var insertedAttachments = Set<String>()
+        var insertedRelations = Set<String>()
+
+        for shard in shards {
+            let memo = Memo(
+                name: shard.name,
+                numericID: shard.numericID,
+                content: shard.content,
+                createdAt: shard.createdAt,
+                updatedAt: shard.updatedAt,
+                visibility: MemoVisibility(rawValue: shard.visibilityRaw) ?? .private,
+                pinned: shard.pinned,
+                state: MemoState(rawValue: shard.stateRaw) ?? .normal,
+                tags: shard.tags,
+                attachments: [],
+                location: nil,
+                relations: [],
+                accountID: accountID,
+                isPendingSync: false,
+                spaceName: shard.spaceName,
+                parentName: shard.parentName,
+                remoteCommentCount: shard.remoteCommentCount
+            )
+            context.insert(memo)
+
+            if let loc = shard.location {
+                let managedLoc = Location(
+                    placeholder: loc.placeholder,
+                    latitude: loc.latitude,
+                    longitude: loc.longitude,
+                    parentMemo: memo
+                )
+                memo.location = managedLoc
+            }
+
+            for attr in shard.attachments where insertedAttachments.insert(attr.name).inserted {
+                let managedAttr = Attachment(
+                    name: attr.name,
+                    filename: attr.filename,
+                    type: attr.type,
+                    size: attr.size,
+                    content: nil,
+                    blobHash: attr.blobHash,
+                    externalLink: Attachment.sanitizedExternalLink(attr.externalLink),
+                    createTime: attr.createTime,
+                    memoName: attr.memoName ?? shard.name,
+                    parentMemo: memo
+                )
+                memo.attachments.append(managedAttr)
+            }
+
+            for rel in shard.relations {
+                let relType = Relation.RelationType(rawValue: rel.typeRaw) ?? .unspecified
+                let relID = Relation.identifier(memo: rel.memo, relatedMemo: rel.relatedMemo, type: relType)
+                guard insertedRelations.insert(relID).inserted else { continue }
+                let managedRel = Relation(
+                    memo: rel.memo,
+                    relatedMemo: rel.relatedMemo,
+                    type: relType,
+                    parentMemo: memo
+                )
+                memo.relations.append(managedRel)
+            }
+        }
+
+        context.processPendingChanges()
+        try? context.save()
+    }
+
+    private func makeVaultShard(from memo: Memo) -> VaultMemoShard {
+        let attachmentRefs = memo.attachments.map { attr in
+            VaultAttachmentRef(
+                name: attr.name,
+                filename: attr.filename,
+                type: attr.type,
+                size: attr.size,
+                blobHash: attr.blobHash,
+                externalLink: Attachment.sanitizedExternalLink(attr.externalLink),
+                createTime: attr.createTime,
+                memoName: attr.memoName ?? memo.name
+            )
+        }
+        let locationRecord = memo.location.map {
+            VaultLocationRecord(
+                placeholder: $0.placeholder,
+                latitude: $0.latitude,
+                longitude: $0.longitude
+            )
+        }
+        let relationRecords = memo.relations.map {
+            VaultRelationRecord(
+                memo: $0.memo,
+                relatedMemo: $0.relatedMemo,
+                typeRaw: $0.typeRaw
+            )
+        }
+        return VaultMemoShard(
+            name: memo.name,
+            numericID: memo.numericID,
+            content: memo.content,
+            createdAt: memo.createdAt,
+            updatedAt: memo.updatedAt,
+            visibilityRaw: memo.visibilityRaw,
+            pinned: memo.pinned,
+            tags: memo.tags,
+            stateRaw: memo.stateRaw,
+            spaceName: memo.spaceName,
+            parentName: memo.parentName,
+            remoteCommentCount: memo.remoteCommentCount,
+            attachments: attachmentRefs,
+            location: locationRecord,
+            relations: relationRecords
+        )
     }
 
     private static func openContainer(storeDirectory: URL) throws -> ModelContainer {
@@ -285,6 +686,9 @@ final class LocalDatabase {
 
         context.processPendingChanges()
         _ = syncMemos(incomingMemos, removeMissingLocalMemos: false)
+        if activeLocalAccount != nil {
+            flushActiveLocalVaultToDisk()
+        }
         return fetchMemos(forAccountID: normalizedAccountID)
     }
     
@@ -318,6 +722,9 @@ final class LocalDatabase {
         }
 
         _ = syncMemos(incomingMemos, removeMissingLocalMemos: false)
+        if activeLocalAccount != nil {
+            flushActiveLocalVaultToDisk()
+        }
         return fetchMemos(forAccountID: normalizedAccountID)
     }
     
@@ -443,6 +850,7 @@ final class LocalDatabase {
                 existingAttr.type = incomingAttr.type
                 existingAttr.size = incomingAttr.size
                 existingAttr.content = incomingAttr.content
+                existingAttr.blobHash = incomingAttr.blobHash
                 existingAttr.externalLink = incomingAttr.externalLink
                 existingAttr.createTime = incomingAttr.createTime
                 existingAttr.memoName = target.name
@@ -455,6 +863,7 @@ final class LocalDatabase {
                                        type: incomingAttr.type, 
                                        size: incomingAttr.size, 
                                        content: incomingAttr.content, 
+                                       blobHash: incomingAttr.blobHash,
                                        externalLink: incomingAttr.externalLink, 
                                        createTime: incomingAttr.createTime, 
                                        memoName: target.name,
@@ -527,17 +936,21 @@ final class LocalDatabase {
         let normalized = accountID.trimmingCharacters(in: .whitespacesAndNewlines)
         let allMemos = fetchAllMemos()
 
-        if normalized == "local" {
+        if normalized == "local" || normalized.hasPrefix("local:") {
             return allMemos.filter { memo in
-                memo.name.hasPrefix("local_")
-                    || memo.accountID?.trimmingCharacters(in: .whitespacesAndNewlines) == "local"
+                let memoAcc = memo.accountID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return memo.name.hasPrefix("local_")
+                    || memoAcc == "local"
+                    || memoAcc == normalized
+                    || memoAcc.isEmpty
             }
         }
 
         return allMemos.filter { memo in
             guard let memoAccountID = memo.accountID?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !memoAccountID.isEmpty,
-                  memoAccountID != "local"
+                  memoAccountID != "local",
+                  !memoAccountID.hasPrefix("local:")
             else {
                 return false
             }
@@ -550,6 +963,9 @@ final class LocalDatabase {
     func deleteMemo(_ memo: Memo) {
         context.delete(memo)
         try? context.save()
+        if activeLocalAccount != nil {
+            flushActiveLocalVaultToDisk()
+        }
     }
 
     func deleteMemo(named memoName: String) {

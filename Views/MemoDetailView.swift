@@ -261,7 +261,7 @@ struct MemoDetailView: View {
             LocalDatabase.shared.context.insert(newComment)
             LocalDatabase.shared.context.insert(relation)
             memo.relations.append(relation)
-            try? LocalDatabase.shared.context.save()
+            try? LocalDatabase.shared.saveContext()
 
             comments.append(newComment)
             comments.sort { $0.createdAt < $1.createdAt }
@@ -437,14 +437,14 @@ struct CommentCard: View {
             if memo.name.hasPrefix("local_") || memo.name.hasPrefix("local_comment_") {
                 LocalDatabase.shared.deletePendingOutboxTasks(forMemoId: memo.name)
                 LocalDatabase.shared.deleteMemo(memo)
-                try context.save()
+                try LocalDatabase.shared.saveContext()
                 onCommentChanged()
                 return
             }
 
             if appState.isLocalMode {
                 LocalDatabase.shared.deleteMemo(memo)
-                try context.save()
+                try LocalDatabase.shared.saveContext()
                 onCommentChanged()
                 return
             }

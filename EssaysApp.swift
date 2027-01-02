@@ -46,6 +46,13 @@ struct EssaysApp: App {
                     .background(MainWindowAutosaveConfigurator())
                     #endif
                     .task {
+                        LocalDatabase.shared.onLocalVaultMutationsRecorded = { account, count in
+                            LocalBackupReminderService.shared.recordMutation(for: account, count: count)
+                        }
+                        LocalBackupReminderService.shared.installNotificationDelegate()
+                        if let active = AccountManager.shared.activeAccount, active.mode == .local {
+                            LocalBackupService.shared.runAutoBackupIfDue(for: active)
+                        }
                         #if os(macOS)
                         HotkeyManager.shared.start()
                         #endif
@@ -75,6 +82,25 @@ struct EssaysApp: App {
                     NotificationCenter.default.post(name: .focusSearch, object: nil)
                 }
                 .keyboardShortcut("f", modifiers: .command)
+
+                if appState.isLocalMode {
+                    Divider()
+
+                    Button(String(localized: "Sync Local Vault Folder", comment: "Menu command to reconcile local sync folder")) {
+                        _ = LocalDatabase.shared.reconcileActiveLocalVaultWithDisk()
+                        appState.loadLocalCachedMemos()
+                    }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(VaultSessionManager.shared.requiresUnlockToAccess)
+
+                    if VaultSessionManager.shared.isActiveVaultEncrypted {
+                        Button(String(localized: "Lock Local Vault", comment: "Menu command to lock encrypted local vault")) {
+                            VaultSessionManager.shared.lockCurrentVault()
+                        }
+                        .keyboardShortcut("l", modifiers: [.command, .shift])
+                        .disabled(VaultSessionManager.shared.isLocked)
+                    }
+                }
             }
             
             CommandGroup(after: .appInfo) {
@@ -118,6 +144,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         HotkeyManager.shared.stop()
+        Task { @MainActor in
+            if let active = AccountManager.shared.activeAccount, active.mode == .local {
+                LocalBackupService.shared.runAutoBackupIfDue(for: active)
+            }
+            VaultSessionManager.shared.purgeDecryptedCaches()
+        }
     }
 
     @MainActor

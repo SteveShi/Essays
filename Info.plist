@@ -56,5 +56,25 @@
         <key>NSAllowsLocalNetworking</key>
         <true/>
     </dict>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>Essays Local Vault Backup</string>
+            <key>UTTypeIdentifier</key>
+            <string>com.essays.app.backup</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>essaysbackup</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
 </dict>
 </plist>

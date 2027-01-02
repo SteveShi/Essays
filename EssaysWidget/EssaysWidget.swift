@@ -4,6 +4,20 @@ import SwiftUI
 private struct WidgetMemoSnapshot: Codable {
     let memoCount: Int
     let recentMemos: [MemoPreview]
+    let isEncryptedLocked: Bool
+
+    init(memoCount: Int, recentMemos: [MemoPreview], isEncryptedLocked: Bool = false) {
+        self.memoCount = memoCount
+        self.recentMemos = recentMemos
+        self.isEncryptedLocked = isEncryptedLocked
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.memoCount = try container.decodeIfPresent(Int.self, forKey: .memoCount) ?? 0
+        self.recentMemos = try container.decodeIfPresent([MemoPreview].self, forKey: .recentMemos) ?? []
+        self.isEncryptedLocked = try container.decodeIfPresent(Bool.self, forKey: .isEncryptedLocked) ?? false
+    }
 }
 
 struct Provider: TimelineProvider {
@@ -14,25 +28,35 @@ struct Provider: TimelineProvider {
         guard let defaults = UserDefaults(suiteName: Self.suiteName),
               let data = defaults.data(forKey: Self.snapshotKey),
               let snapshot = try? JSONDecoder().decode(WidgetMemoSnapshot.self, from: data) else {
-            return WidgetMemoSnapshot(memoCount: 0, recentMemos: [])
+            return WidgetMemoSnapshot(memoCount: 0, recentMemos: [], isEncryptedLocked: false)
         }
         return snapshot
     }
 
     func placeholder(in context: Context) -> SimpleEntry {
-        SimpleEntry(date: Date(), memoCount: 0, recentMemos: [])
+        SimpleEntry(date: Date(), memoCount: 0, recentMemos: [], isEncryptedLocked: false)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> Void) {
         let snapshot = loadSnapshot()
-        let entry = SimpleEntry(date: Date(), memoCount: snapshot.memoCount, recentMemos: snapshot.recentMemos)
+        let entry = SimpleEntry(
+            date: Date(),
+            memoCount: snapshot.memoCount,
+            recentMemos: snapshot.recentMemos,
+            isEncryptedLocked: snapshot.isEncryptedLocked
+        )
         completion(entry)
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         let currentDate = Date()
         let snapshot = loadSnapshot()
-        let entry = SimpleEntry(date: currentDate, memoCount: snapshot.memoCount, recentMemos: snapshot.recentMemos)
+        let entry = SimpleEntry(
+            date: currentDate,
+            memoCount: snapshot.memoCount,
+            recentMemos: snapshot.recentMemos,
+            isEncryptedLocked: snapshot.isEncryptedLocked
+        )
 
         let nextUpdate = Calendar.current.date(byAdding: .hour, value: 1, to: currentDate) ?? currentDate.addingTimeInterval(3600)
         let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
@@ -44,6 +68,7 @@ struct SimpleEntry: TimelineEntry {
     let date: Date
     let memoCount: Int
     let recentMemos: [MemoPreview]
+    var isEncryptedLocked: Bool = false
 }
 
 struct MemoPreview: Identifiable, Codable {
@@ -57,16 +82,41 @@ struct EssaysWidgetEntryView: View {
     @Environment(\.widgetFamily) var family
 
     var body: some View {
-        switch family {
-        case .systemSmall:
-            SmallWidgetView(entry: entry)
-        case .systemMedium:
-            MediumWidgetView(entry: entry)
-        case .systemLarge:
-            LargeWidgetView(entry: entry)
-        default:
-            SmallWidgetView(entry: entry)
+        if entry.isEncryptedLocked {
+            EncryptedVaultWidgetView()
+        } else {
+            switch family {
+            case .systemSmall:
+                SmallWidgetView(entry: entry)
+            case .systemMedium:
+                MediumWidgetView(entry: entry)
+            case .systemLarge:
+                LargeWidgetView(entry: entry)
+            default:
+                SmallWidgetView(entry: entry)
+            }
         }
+    }
+}
+
+private struct EncryptedVaultWidgetView: View {
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "lock.shield.fill")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            Text(String(localized: "Encrypted Vault", comment: "Widget title when active local vault is encrypted"))
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text(String(localized: "Open Essays to unlock", comment: "Widget subtitle when active local vault is encrypted"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding()
+        .containerBackground(.fill.tertiary, for: .widget)
     }
 }
 

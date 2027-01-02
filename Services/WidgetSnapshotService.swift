@@ -12,6 +12,20 @@ struct WidgetMemoPreview: Identifiable, Codable, Equatable, Sendable {
 struct WidgetMemoSnapshot: Codable, Equatable, Sendable {
     let memoCount: Int
     let recentMemos: [WidgetMemoPreview]
+    let isEncryptedLocked: Bool
+
+    init(memoCount: Int, recentMemos: [WidgetMemoPreview], isEncryptedLocked: Bool = false) {
+        self.memoCount = memoCount
+        self.recentMemos = recentMemos
+        self.isEncryptedLocked = isEncryptedLocked
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.memoCount = try container.decodeIfPresent(Int.self, forKey: .memoCount) ?? 0
+        self.recentMemos = try container.decodeIfPresent([WidgetMemoPreview].self, forKey: .recentMemos) ?? []
+        self.isEncryptedLocked = try container.decodeIfPresent(Bool.self, forKey: .isEncryptedLocked) ?? false
+    }
 }
 
 @MainActor
@@ -38,7 +52,8 @@ enum WidgetSnapshotService {
 
         return WidgetMemoSnapshot(
             memoCount: visibleMemos.count,
-            recentMemos: recent
+            recentMemos: recent,
+            isEncryptedLocked: false
         )
     }
 
@@ -46,9 +61,30 @@ enum WidgetSnapshotService {
         memos: [Memo],
         defaults: UserDefaults? = UserDefaults(suiteName: suiteName)
     ) {
+        // 严格隐私模式：加密本地仓库严禁向 App Group 写入任何明文快照
+        if AccountManager.shared.isLocalMode && VaultSessionManager.shared.isActiveVaultEncrypted {
+            setEncryptedLockedState(defaults: defaults)
+            return
+        }
         let snapshot = makeSnapshot(from: memos)
         guard let defaults,
               let data = try? JSONEncoder().encode(snapshot) else {
+            return
+        }
+        defaults.set(data, forKey: snapshotKey)
+        reloadTimelines()
+    }
+
+    static func setEncryptedLockedState(
+        defaults: UserDefaults? = UserDefaults(suiteName: suiteName)
+    ) {
+        let lockedSnapshot = WidgetMemoSnapshot(
+            memoCount: 0,
+            recentMemos: [],
+            isEncryptedLocked: true
+        )
+        guard let defaults,
+              let data = try? JSONEncoder().encode(lockedSnapshot) else {
             return
         }
         defaults.set(data, forKey: snapshotKey)
@@ -59,6 +95,10 @@ enum WidgetSnapshotService {
         accountID: String,
         defaults: UserDefaults? = UserDefaults(suiteName: suiteName)
     ) {
+        if AccountManager.shared.isLocalMode && VaultSessionManager.shared.isActiveVaultEncrypted {
+            setEncryptedLockedState(defaults: defaults)
+            return
+        }
         let memos = LocalDatabase.shared.fetchMemos(forAccountID: accountID)
         sync(memos: memos, defaults: defaults)
     }

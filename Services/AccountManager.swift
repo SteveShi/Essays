@@ -61,6 +61,16 @@ final class AccountManager {
                 if (preserved.dataDirectoryPath?.isEmpty ?? true) && !(acc.dataDirectoryPath?.isEmpty ?? true) {
                     preserved.dataDirectoryPath = acc.dataDirectoryPath
                 }
+                if preserved.bookmarkData == nil && acc.bookmarkData != nil {
+                    preserved.bookmarkData = acc.bookmarkData
+                }
+                if !preserved.isVaultEncrypted && acc.isVaultEncrypted {
+                    preserved.isVaultEncrypted = acc.isVaultEncrypted
+                }
+                if (preserved.backupDirectoryPath?.isEmpty ?? true) && !(acc.backupDirectoryPath?.isEmpty ?? true) {
+                    preserved.backupDirectoryPath = acc.backupDirectoryPath
+                    preserved.backupDirectoryBookmark = acc.backupDirectoryBookmark
+                }
                 if (preserved.avatarPath?.isEmpty ?? true) && !(acc.avatarPath?.isEmpty ?? true) {
                     preserved.avatarPath = acc.avatarPath
                 }
@@ -105,6 +115,18 @@ final class AccountManager {
             if let dataDir = account.dataDirectoryPath, !dataDir.isEmpty {
                 existing.dataDirectoryPath = dataDir
             }
+            if let bookmark = account.bookmarkData {
+                existing.bookmarkData = bookmark
+            }
+            if account.isVaultEncrypted {
+                existing.isVaultEncrypted = true
+            }
+            if let backupDir = account.backupDirectoryPath, !backupDir.isEmpty {
+                existing.backupDirectoryPath = backupDir
+            }
+            if let backupBookmark = account.backupDirectoryBookmark {
+                existing.backupDirectoryBookmark = backupBookmark
+            }
             if let avatarPath = account.avatarPath, !avatarPath.isEmpty {
                 existing.avatarPath = avatarPath
             }
@@ -143,8 +165,10 @@ final class AccountManager {
         }
         saveAccounts()
 
-        // 从 Keychain 删除令牌
+        // 从 Keychain 删除令牌与仓库密钥，并清理本地同步账本（不删除用户磁盘上的仓库目录）
         try? KeychainManager.deleteToken(for: account.id)
+        try? KeychainManager.deleteVaultKey(for: account.id)
+        ShardedVaultStore.deleteLedger(for: account.id)
         cleanupAvatarFile(at: account.avatarPath)
     }
 

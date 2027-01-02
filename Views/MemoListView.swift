@@ -1087,7 +1087,7 @@ private struct QuickCaptureBar: View {
                 let task = OutboxTask(type: .createMemo, payload: payloadData, memoId: tempId)
                 LocalDatabase.shared.context.insert(task)
             }
-            try LocalDatabase.shared.context.save()
+            try LocalDatabase.shared.saveContext()
             WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
 
             SyncEngine.shared.triggerSync()
@@ -1749,7 +1749,7 @@ struct MemoCard: View, Equatable {
             memo.pinned = newPinnedStatus
 
             if appState.isLocalMode {
-                try LocalDatabase.shared.context.save()
+                try LocalDatabase.shared.saveContext()
                 WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
                 return
             }
@@ -1763,7 +1763,7 @@ struct MemoCard: View, Equatable {
             let task = OutboxTask(type: .togglePinMemo, payload: payloadData, memoId: memo.name)
 
             LocalDatabase.shared.context.insert(task)
-            try LocalDatabase.shared.context.save()
+            try LocalDatabase.shared.saveContext()
 
             SyncEngine.shared.triggerSync()
         } catch {
@@ -1802,14 +1802,14 @@ struct MemoCard: View, Equatable {
             if memo.name.hasPrefix("local_") {
                 LocalDatabase.shared.deletePendingOutboxTasks(forMemoId: memo.name)
                 LocalDatabase.shared.deleteMemo(memo)
-                try LocalDatabase.shared.context.save()
+                try LocalDatabase.shared.saveContext()
                 WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
                 return
             }
 
             if appState.isLocalMode {
                 LocalDatabase.shared.deleteMemo(memo)
-                try LocalDatabase.shared.context.save()
+                try LocalDatabase.shared.saveContext()
                 WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
                 return
             }
@@ -1824,7 +1824,7 @@ struct MemoCard: View, Equatable {
 
             LocalDatabase.shared.deleteMemo(memo)
 
-            try LocalDatabase.shared.context.save()
+            try LocalDatabase.shared.saveContext()
             WidgetSnapshotService.syncFromDatabase(accountID: appState.activeAccountID)
             SyncEngine.shared.triggerSync()
         } catch {

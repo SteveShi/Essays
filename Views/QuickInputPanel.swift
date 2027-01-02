@@ -10,6 +10,14 @@ class QuickInputPanelManager: NSObject {
     var panel: QuickInputPanel?
     
     func togglePanel() {
+        // 严格隐私模式：加密本地仓库锁定时禁止弹出快速输入面板，直接唤醒主窗口解锁
+        if VaultSessionManager.shared.requiresUnlockToAccess {
+            panel?.orderOut(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.windows.first(where: { !($0 is QuickInputPanel) })?.makeKeyAndOrderFront(nil)
+            return
+        }
+
         if panel == nil {
             let contentView = QuickInputWindowView()
             let newPanel = QuickInputPanel(
@@ -271,6 +279,10 @@ struct QuickInputWindowView: View {
     }
     
     private func saveMemo() {
+        guard !VaultSessionManager.shared.requiresUnlockToAccess else {
+            QuickInputPanelManager.shared.panel?.orderOut(nil)
+            return
+        }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         
@@ -311,7 +323,7 @@ struct QuickInputWindowView: View {
                     let task = OutboxTask(type: .createMemo, payload: payloadData, memoId: tempId)
                     LocalDatabase.shared.context.insert(task)
                 }
-                try LocalDatabase.shared.context.save()
+                try LocalDatabase.shared.saveContext()
                 WidgetSnapshotService.syncFromDatabase(accountID: activeAccountID)
                 SyncEngine.shared.triggerSync()
                 
