@@ -4,6 +4,28 @@ All notable changes to this project will be documented in this file.
 
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.2] - 2027-01-02
+
+### Fixed
+- ✨ **Apple Intelligence Panel Layout**: Fixed the preview card accent bar expanding vertically inside `AIAssistantView` and adjusted the macOS panel height (`340×460`) so all six writing actions display cleanly without clipping.
+- ⚙️ **macOS Settings Tab Bar Sizing**: Increased the macOS Settings window dimensions (`600×500`) so all four tabs (`General`, `Editor`, `Apple Intelligence`, `Account`) stay visible without collapsing into an overflow menu.
+
+### Documentation
+- 📸 **Refreshed READMEs & Desensitized Screenshots**: Replaced legacy screenshots with fresh Retina captures reflecting v3.1+ (Light Timeline, Dark Mode Inspector, Attachments Gallery, Apple Intelligence panel, Login, and Settings) using fully isolated demo data, and updated both English and Simplified Chinese READMEs.
+
+---
+
+### Chinese
+
+### 修复
+- ✨ **修复 Apple 智能面板布局**：为 `AIAssistantView` 预览卡片添加 `.fixedSize(horizontal: false, vertical: true)` 防止左侧竖条纵向撑满，并将 macOS 面板高度调整为 `460`，确保全部 6 项写作操作同屏完整展示。
+- ⚙️ **优化 macOS 设置窗口标签栏宽度**：将 macOS 设置窗口尺寸调整为 `600×500`，使 4 个标签页（通用、编辑器、Apple 智能、账户）完整展开，避免折叠进溢出菜单。
+
+### 文档
+- 📸 **更新中英文 README 与脱敏截图**：基于完全隔离的演示数据重新截取浅色时间线、深色检查器、附件画廊、Apple 智能面板、登录页与设置页截图，替换旧图并同步更新 `README.md` 与 `README.zh-CN.md`。
+
+---
+
 ## [3.1.1] - 2026-12-30
 
 ### Changed

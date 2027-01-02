@@ -1,45 +1,63 @@
 # Essays
 
-**Essays** is a native macOS client for the [Memos](https://usememos.com) self-hosted note-taking service. It provides a seamless and lightweight experience for capturing thoughts, logging daily activities, and organizing inspiration.
+**English** | [简体中文](README.zh-CN.md)
 
-## Features
+**Essays** is a native multiplatform SwiftUI client for self-hosted [Memos](https://usememos.com) servers and offline-first local journaling. Built with Swift 6 strict concurrency for **macOS 15+**, **iPadOS 17+**, and **iOS 17+**, it focuses on calm reading ergonomics, reliable offline workflows, and native Apple platform polish.
 
-- 📴 **Offline-First Architecture**: Redesigned sync layer allowing you to compose, edit, and delete memos without an internet connection.
-- 📬 **Sync Queue View**: Monitor pending local changes and background synchronization status directly from the sidebar.
-- 📱 **Universal App**: Full native support for macOS, iPadOS, and iOS, providing a seamless experience across all your devices.
-- 🔀 **Three-Column Navigation**: A responsive, standard `NavigationSplitView` ensuring optimal use of screen real estate (Sidebar, Timeline, and Details).
-- ✨ **Premium Native UI**: A "LiquidGlass" aesthetic with glassmorphism, thin materials, and subtle micro-animations.
-- 🤖 **Apple AI Assistant**: Integrated Foundation Models for on-device text processing and intelligence.
-- 🚀 **Quick Capture & Global Shortcuts**: Record thoughts instantly from anywhere on your Mac using customizable global hotkeys.
-- 🖼️ **Attachments Gallery**: A dedicated grid view in the sidebar to easily browse all your image memos.
-- 🔍 **Rich Media Previews**: Native Apple Quick Look for image attachments and interactive MapKit popovers for location tags.
-- 📅 **Interactive Calendar**: A reactive Monthly Calendar directly in the sidebar to filter your daily logs.
-- 🕒 **Timeline View**: A beautifully organized chronological feed of your memos, grouped by date.
-- 🌍 **Fully Localized**: Complete support for English and Simplified Chinese.
-- 🔒 **Privacy First**: Direct connection to your self-hosted Memos server via Access Tokens.
+![Essays Timeline View in Light Mode](Website/assets/timeline.png)
 
 ## Screenshots
 
 <p align="center">
-  <img src="Website/assets/timeline.png" width="45%" alt="Timeline View" />
-  <img src="Website/assets/ai-assistant.png" width="45%" alt="AI Assistant" />
+  <img src="Website/assets/inspector-dark.png" width="49%" alt="Dark Mode with Overview Inspector and Tag Cloud" />
+  <img src="Website/assets/attachments.png" width="49%" alt="Attachments Gallery" />
 </p>
 <p align="center">
-  <img src="Website/assets/attachments.png" width="45%" alt="Attachments Gallery" />
-  <img src="Website/assets/empty-state.png" width="45%" alt="Empty State" />
+  <img src="Website/assets/login.png" width="49%" alt="Remote and Local Mode Sign In" />
+  <img src="Website/assets/settings.png" width="49%" alt="Settings Window" />
 </p>
 
-## Apple AI Assistant
+## Highlights
 
-Leverage the power of Apple's on-device Foundation Models to enhance your brainstorming and note-taking:
+### Dual Mode: Local-First & Remote Memos
+- **Local Mode**: Standalone offline-first SwiftData workspace with no server required. Supports custom nicknames, avatars, and selectable local data folders while automatically hiding server-only controls for a quieter interface.
+- **Remote Mode**: Unified unversioned `/api/...` client compatible with Memos **v0.23+ through 26.11.3+**, including parent-based comments, **Spaces** (`SPACE`) visibility filtering, remote attachment deletion, and server-side AI tag suggestions (`POST /api/ai:suggestTags`).
+- **Multi-Account & Accurate Status**: Sign in with an Access Token or Username & Password, switch or delete saved accounts from Login, Settings, or the Sidebar, and view accurate connection states (`Online`, `Auth Expired`, `Server Error`, `Server Offline`, `Offline`).
+- **Offline Sync Queue**: Queue memo creations, edits, and deletions while offline and monitor background reconciliation from the Sync Queue view in remote mode.
 
-- ✨ **Summarize**: Generate concise summaries of long memos.
-- ✏️ **Improve Writing**: Polish grammar, tone, and clarity.
-- 📝 **Expand**: Elaborate on brief ideas with more detail.
-- 🏷️ **Generate Tags**: Automatically suggest relevant tags.
-- 💡 **Related Ideas**: Unlock new perspectives with AI-generated connections.
+### Native Interface & Performance
+- **Adaptive Apple Layouts**: Three-column `NavigationSplitView` on macOS and iPadOS (Sidebar, Timeline, Detail) with toolbar search, collapsible mini-calendar (with quick year/month/date jump), and toggleable **Inspector** featuring an interactive 2×2 Overview grid and Tag Cloud. On iPhone, switches to a native 4-tab `TabView` (Timeline, Library, Attachments, Settings).
+- **Liquid Glass Layering**: Separates crisp semantic content cards from translucent navigation chrome (native OS 26 `.glassEffect` with `.regularMaterial` and Reduce Transparency fallbacks), with Dynamic Type, VoiceOver, and Reduce Motion support.
+- **Fast Virtualized Timeline**: Flattened `LazyVStack` timeline with deterministic row identities, unlimited progressive pagination, single-pass batched SwiftData card snapshots (no N+1 queries), and an `NSCache` + `ImageIO` background thumbnail pipeline paired with a SHA256 LRU disk cache.
 
-All AI processing happens **locally on your Mac**, ensuring your thoughts and data remain completely private.
+### Capture, Media, AI & Ecosystem
+- **Quick Capture**: Menu bar icon and customizable global hotkey floating panel on macOS (`⌥⌘N` by default), plus inline Quick Capture with Markdown formatting shortcuts and syntax-highlighted code blocks.
+- **Rich Media & Locations**: Dedicated Attachments Gallery with native **Quick Look** previews and interactive **MapKit** location popovers.
+- **On-Device Apple Intelligence** *(macOS 26+ / iOS 26+, where supported)*: Uses `FoundationModels` with isolated per-request sessions for **Summarize**, **Improve Writing**, **Expand**, **Generate Tags**, **Related Ideas**, and **Translate** — with one-click write-back (Replace Memo, Add Tags, Save as Comment). Automatically hides main-UI entry points when unavailable on the device or region.
+- **Data Transfer & Export**: JSON archive export/import (optional replace mode, 100 MB cap) and batch **Markdown export** generating standalone `.md` files with YAML frontmatter, relative `attachments/`, appended comments, and `INDEX.md`.
+- **Widgets & Shortcuts**: Live `EssaysWidget` (Small / Medium / Large) snapshot sync and Siri / App Intents (`Create Memo`) in both local and remote modes.
+- **Updates & Localization**: Sparkle 2.x auto-updates and a native **What's New** sheet under the macOS Help menu. Full **English** and **Simplified Chinese (`zh-Hans`)** localization.
+
+## Apple Intelligence
+
+On **macOS 26+** and **iOS 26+** (where supported by your device and region), Essays integrates Apple's on-device `FoundationModels` with isolated per-request sessions. All text processing runs locally on your device, and main-UI entry points stay hidden automatically when unavailable.
+
+<p align="center">
+  <img src="Website/assets/ai-assistant.png" width="300" alt="Apple Intelligence Writing Assistant Panel" />
+</p>
+
+## Security & Privacy
+
+- **Keychain-Only Credentials**: Access tokens are stored exclusively in Keychain (`AfterFirstUnlockThisDeviceOnly`) — never in plaintext `UserDefaults`.
+- **Same-Origin Auth**: Authorization headers are sent only to matching origin (`scheme`, `host`, `port`) endpoints and stripped on cross-host redirects for both API and image requests.
+- **Hardened Transport & Imports**: Non-HTTP(S) attachment links (such as `file://`) are blocked, ATS is scoped to `NSAllowsLocalNetworking` with TLS 1.2+, and image/archive size limits are enforced (25 MB image / 100 MB archive).
+- **Private by Default**: Remote mode connects directly to your self-hosted Memos instance, and Apple Intelligence runs entirely on-device.
+
+## Requirements
+
+- **macOS** 15.0 or later / **iOS & iPadOS** 17.0 or later
+- **Apple Intelligence features**: macOS 26.0+ or iOS 26.0+ on eligible devices/regions
+- **Optional server**: Memos v0.23+ (recommended: 26.11.3+)
 
 ## Installation
 
@@ -47,7 +65,6 @@ All AI processing happens **locally on your Mac**, ensuring your thoughts and da
 Download the latest `.dmg` or `.app` from the [Releases](https://github.com/SteveShi/Essays/releases) page.
 
 ### Homebrew
-Install via Homebrew tap:
 ```bash
 brew tap SteveShi/tap
 brew install --cask essays
@@ -57,18 +74,14 @@ brew install --cask essays
 1. Clone the repository.
 2. Install [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 3. Run `xcodegen generate` in the project root.
-4. Open `Essays.xcodeproj` and run.
+4. Open `Essays.xcodeproj` and build/run the `Essays` (macOS) or `EssaysiOS` scheme.
 
 ## Configuration
 
-On the first launch, you will be prompted to enter:
-- **Server URL**: The address of your Memos instance (e.g., `https://memos.example.com`).
-- **Access Token**: Your personal access token from Memos settings.
+On first launch, choose either:
+- **Local Mode**: Select a local folder and start writing immediately offline.
+- **Remote Mode**: Enter your Memos **Server URL** (e.g., `https://your-memos-server.com`) and sign in with an **Access Token** or **Username & Password**.
 
 ## License
 
 This project is licensed under the [Mozilla Public License 2.0](LICENSE).
-
----
-
-[View Chinese Version / 切换至中文版](README.zh-CN.md)

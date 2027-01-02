@@ -65,7 +65,7 @@ struct SettingsView: View {
                     Label(String(localized: "Account", comment: "Settings tab label"), systemImage: "person.circle")
                 }
         }
-        .frame(width: 560, height: 480)
+        .frame(width: 600, height: 500)
         #else
         Form {
             generalSections

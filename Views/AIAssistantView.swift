@@ -85,7 +85,7 @@ struct AIAssistantView: View {
             }
         }
         #if os(macOS)
-        .frame(width: 340, height: 420)
+        .frame(width: 340, height: 460)
         #endif
     }
 
@@ -125,6 +125,7 @@ struct AIAssistantView: View {
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(LiquidGlassTheme.spacing.medium)
         .contentCardSurface(cornerRadius: 10)
         .padding(.horizontal, LiquidGlassTheme.spacing.standard)
